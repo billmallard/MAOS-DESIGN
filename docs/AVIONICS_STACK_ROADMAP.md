@@ -407,6 +407,50 @@ names the editor as the only writer, and its "one key, one writer, with a
 single documented exception" now has a second exception. BACKLOG `FPA7`
 (maos-workspace, Owner AVIONICS) brings that text into line.
 
+**AFC request channel (`APCMD`, `APCMDSEQ`)** -- writers recorded 2026-11-30
+(Elon on AER-7033, applying class (c) of "Writers by class" above; AER-7036,
+fix-gateway #353). **No FIX key is minted or changed**: both keys are AFC1's
+(Bill's rulings D1-D7, 2026-10-26; fix-gateway `doc/autopilot_keys.md`,
+"Requests"). This block records that the request channel has more than one
+writer, and where `seq` stops arbitrating it.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `APCMD` | `str`, one request: `AP`, `FD`, `YD`, `LVL`, `HDG`, `TRK`, `NAV`, `APR`, `IAS`, `VNAV`, `VS`, `ALT` or `DISC` | the control heads: pyEfis's `autopilot_panel` and the Tessera autopilot page (fix-gateway #352, TESS5) -- **two writers, under class (c)** |
+| `APCMDSEQ` | `int`, bumped after every `APCMD` write; the source acts when it changes, then reads `APCMD` | the same two writers |
+
+**Frozen decisions:** (a) The request channel is a command channel in the sense
+of class (c). Each write is an event, and the answer is the autopilot state
+keys, so no `select` applies. (b) The grant is closed, as for `FPLCMD`.
+fix-gateway's `COMMAND_KEYS` (`tools/check_key_writers.py`) names the panel and
+`tessera` for both keys, and fails on any other writer. A third head needs its
+own ruling. (c) **For this channel, class (c) holds per writer, not across
+writers.** The request and its seq are two keys. Both sources read `APCMD` when
+`APCMDSEQ` changes (`_on_seq`: X-Plane
+`src/fixgw/plugins/xplane/autopilot.py:544-550`, MAVLink
+`src/fixgw/plugins/mavlink/autopilot.py:217-223`, fix-gateway `dev` at
+`b397f90`). One head is safe, because its two writes arrive in order. Two heads
+are not:
+
+- Interleaved writes: head A writes `HDG`, head B writes `VS`, then each bumps
+  the seq. The source reads `VS` twice and never sees `HDG`.
+- Equal seqs: each head takes the next seq from its own copy of `APCMDSEQ`
+  (pyEfis `src/pyefis/instruments/autopilot/state.py:163-185` at `b60ae43`). If
+  both bump to the same value before seeing the other's, the second bump is no
+  change. The source acts on the first head's seq, reads whichever `APCMD` is
+  on the bus by then, and drops the other request.
+
+Most requests press X-Plane toggles (`HDG` presses `sim/autopilot/heading`,
+`VS` presses `alt_vs`, `YD` presses `yaw_damper_toggle`, and `AP` is chosen
+from the engaged state). So a duplicate can switch a mode back off, not only
+send it twice. AFC1 has no acknowledgement key: the head learns the outcome
+only from the state keys, about 2 s later. `FPLCMD` does not have this gap,
+because its seq is inside the string and `FPLCMDACK` answers by seq. The window
+is narrow: two presses on two heads within the time one head's writes take to
+reach the other. Closing it changes a FIX key's format (for example, the seq
+inside the `APCMD` string, as `FPLCMD` carries it), which is Bill's ruling. Not
+decided here: BACKLOG `AFC9` (maos-workspace, needs-Bill) drafts it.
+
 **Commanded turn direction (`FPLTURN`)** -- ratified 2026-11-14 (Bill; minted
 2026-11-13 under the §9 governing rule by AVIONICS as the fix-gateway engine
 owner, AER-4541, QA1 F3; fix-gateway #171). On the KSSF RNAV 28 missed approach the CA climb is followed
