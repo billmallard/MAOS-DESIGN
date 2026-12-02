@@ -450,10 +450,11 @@ come to report a 95 % figure. The key's type, range and timeout stay in
 
 **Moving-map range (`MAPRANGE`)** -- meaning ratified 2026-11-26 (Bill, AER-6622:
 "Map range can carry nautical miles. I think that's a useful change."; MAPNM1,
-fix-gateway#293; fix-gateway #337, pyEfis #665, makerplane-data #268). The key was
-an index into each map's own `range_ladder`, so its initial 2 was 10 NM on the
-default ladder and 50 NM on a screen with another ladder, and a panel key could show
-only the rung number. It now carries the range itself.
+fix-gateway#293; fix-gateway #337 merged at `2154b300`, pyEfis #665 at `cedfc15a`,
+makerplane-data #268 at `2a32ac0a`). The key was an index into each map's own
+`range_ladder`, so its initial 2 was 10 NM on the default ladder and 50 NM on a
+screen with another ladder, and a panel key could show only the rung number. It now
+carries the range itself.
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
@@ -466,8 +467,9 @@ write from elsewhere lands on the receiving map's nearest rung, and that map doe
 not publish the snapped value back. (c) A rung step belongs to the map, which owns
 the ladder: RANGE -/+ use the `step value` action, never a fixed delta on the key.
 (d) External controls (Tessera, Knobster) reach the key only through pyEfis
-actions, so the panel is its one writer (class (a) above). It is not on the closed
-pilot-setting list (b). (e) Every moving map the configurator writes carries
+actions, so the panel, which counts as one writer in every class ("Writers by
+class" above), is its only writer. It is not on the closed pilot-setting list (b).
+(e) Every moving map the configurator writes carries
 `range_key: MAPRANGE` (Bill, card 020609cf on AER-6705). Known wrong case, accepted
 there: two maps on one screen zoom together. This block replaces the ladder-index
 meaning of `control_bindings.md` `index_ladder` for this key. Its type, range and
