@@ -475,6 +475,39 @@ may later set it for hold and PI turns. How the annunciation looks is Bill's
 direction" in `makerplane/briefs/flight_plan_plan.md` section 3.3.1
 (maos-workspace).
 
+**Map layer toggles (`MAPAIRPORTS` ... `MAPRIVERS`)** -- ruled 2026-12-01
+(Bill on AER-7052, CAP-217: one-tap per-layer toggles whose state persists and
+agrees across maps, with where that state lives left to Architecture;
+Architecture on AER-7097, maos-workspace register section 7.8; BACKLOG DCLTR8,
+fix-gateway #362, built in fix-gateway #365). One shared bool key per
+moving-map layer, named `MAP` plus the layer id in capitals, as `MAPTERRAIN`
+already is. All `bool`, `tol 0`. Each `initial` is the layer's `default_on` in
+pyEfis `instruments/map/layers`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `MAPAIRPORTS` | Airports layer shown (`initial` true) | The panel (pyEfis map) -- **exactly one live writer**; `state_persist` restores it at start |
+| `MAPFIXES` | Fixes layer shown (`initial` false) | Same |
+| `MAPNAVAIDS` | Navaids layer shown (`initial` true) | Same |
+| `MAPAIRWAYS` | Airways layer shown (`initial` false) | Same |
+| `MAPROADS` | Roads layer shown (`initial` true) | Same |
+| `MAPRIVERS` | Rivers layer shown (`initial` true) | Same |
+
+**Frozen decisions:** (a) The keys are shared, with no `{id}` suffix, as
+`MAPRANGE` and `MAPDCLTR` are, so every map and head shows the same layers.
+(b) The name is mechanical (`MAP` + layer id), so one map option binds every
+layer, and a new layer adds a key, not a name table. `MAPAIRSPACE` follows with
+CAP-204. (c) One key per layer, not a bitmask: the binding layer has no bit
+verb, and a bitmask needs a read-modify-write on one key from two threads.
+(d) The panel is the only live writer. The `state_persist` restore is a relay,
+not a second source (fix-gateway `tools/check_key_writers.py`, `RELAY`): it
+writes the panel's saved value back once at start, as it does for `NAVSRC`. The
+persisted value wins over a display's first-paint seed (makerplane-data
+`docs/control_bindings.md` section 11, decision 3). (e) No Tessera key and no
+CAN-FIX change; whether a Tessera page carries the toggles is a page-layout
+call for later. `MAPTERRAIN`, `MAPDCLTR` and the range keys are unchanged by
+this block.
+
 **GPS horizontal accuracy (`GPS_ACCURACY_HORIZ`)** -- meaning ratified
 2026-11-25 (Bill; card `8360436f` on AER-6461; SRC4, AER-6455; fix-gateway
 #246, merge `bfb7e0a`). The receiver's **95 % horizontal position accuracy**,
