@@ -451,6 +451,35 @@ reach the other. Closing it changes a FIX key's format (for example, the seq
 inside the `APCMD` string, as `FPLCMD` carries it), which is Bill's ruling. Not
 decided here: BACKLOG `AFC9` (maos-workspace, needs-Bill) drafts it.
 
+**COM radio requests (`COMSTDFREQSETn`, `COMCMDn`)** -- writers recorded
+2026-12-05 (AVIONICS on AER-7362, applying "Writers by class" above; fix-gateway
+#412, pyEfis #752). **No FIX key is minted or changed**: both keys are in
+fix-gateway `database/com_radio.yaml` (TESS6, AER-7228; `COMCMDd` by Bill's
+ruling on AER-7243, 2026-12-03). This block records who writes the two request
+keys a COM radio acts on.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `COMSTDFREQSETn` | `int` kHz, the pilot's request to tune radio n's standby side; 0 is ignored, and the radio acts on every write | the panel only: the MGL standby display's knob (pyEfis #731, `encoder_set_key`) and the `com_radio` instrument's knob (pyEfis #752). The panel counts as one writer, so this key has one writer, under class (a)'s rule |
+| `COMCMDn` | `str` `"<seq> VERB"`, radio n's command channel; `SWAP` is the only verb | the panel (the MGL standby display's push, and `com_radio`'s flip-flop key and push) and the Tessera COM page's FLIP-FLOP (fix-gateway #300) -- **two writers, under class (c)** |
+
+**Frozen decisions:** (a) The radio's own reports (`COMACTFREQn`,
+`COMSTDFREQn`, the names) keep one writer, the radio's adapter. No head
+writes them, and a head shows a swap or a tune only when the radio reports
+it. (b) The `COMCMDn` grant is closed, as for `APCMD`. fix-gateway's
+`COMMAND_KEYS` (`tools/check_key_writers.py:243-248`, `dev` at `cf0dd60`)
+names the panel and `tessera` for `COMCMD1` to `COMCMD4`, and fails on any other
+writer. A third head needs its own ruling. (c) Unlike `APCMD`/`APCMDSEQ`, the
+seq and the verb share one key, so two heads cannot interleave writes across
+two keys. The X-Plane adapter acts on every write, not on a change of seq. It
+uses a database callback (`src/fixgw/plugins/xplane/com.py`
+`_request_callback`, fix-gateway `dev` at `cf0dd60`), so two heads that pick
+the same seq still produce two commands. (d) Known residual, recorded here and
+not decided: `SWAP` is a toggle. A flip-flop pressed on the glass and on the
+Tessera page at the same moment swaps twice and leaves the radio where it was.
+Two presses on one head behave the same way. Changing that means changing
+Bill's AER-7243 verb, not this record.
+
 **Commanded turn direction (`FPLTURN`)** -- ratified 2026-11-14 (Bill; minted
 2026-11-13 under the §9 governing rule by AVIONICS as the fix-gateway engine
 owner, AER-4541, QA1 F3; fix-gateway #171). On the KSSF RNAV 28 missed approach the CA climb is followed
