@@ -537,6 +537,31 @@ CAN-FIX change; whether a Tessera page carries the toggles is a page-layout
 call for later. `MAPTERRAIN`, `MAPDCLTR` and the range keys are unchanged by
 this block.
 
+**Map style and weather and traffic layers (`MAPSTYLE`, `MAPRADAR`,
+`MAPMETAR`, `MAPTRAFFIC`)** -- ruled 2026-12-05 (Bill promoted fix-gateway
+#413 with these four names, "Please proceed"; CAP-217, MAPCTL1; Architecture
+passed the design on AER-7393; built in fix-gateway #418, merge `3156120`).
+Four more shared map keys beside the layer toggles above.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `MAPSTYLE` | `int` 0-1, `initial` 0: an index into pyEfis `map_layers.MAP_STYLES` (0 standard, 1 nav only) | The pyEfis map only (`pyefis/instruments/map`); `state_persist` restores it at start, as a relay |
+| `MAPRADAR` | `bool`, FIS-B NEXRAD layer shown (`initial` false) | Same |
+| `MAPMETAR` | `bool`, METAR flight-category layer shown (`initial` false) | Same |
+| `MAPTRAFFIC` | `bool`, ADS-B traffic layer shown (`initial` true) | Same |
+
+Each `initial` is the layer's `default_on` in pyEfis. Readers: any map whose
+screen binds them, and the Tessera map page (TESS9).
+
+**Frozen decisions:** (a) One value shared by every bound map and head, as
+`MAPRANGE` and the layer toggle keys are. (b) A key that is absent leaves the
+layer on its local screen option, so fix-gateway releases before pyEfis
+MAPCTL2 at each tier. (c) The key names are fixed by the promoted spec. They do
+not follow pyEfis's derived `MAP<layer.id>` names (`MAPNEXRAD`,
+`MAPFLIGHT_CATEGORY`), so MAPCTL2 carries the name on the layer. That `MAPTRAFFIC`
+may turn traffic off at all is MAPCTL3's ruling (Bill, 2026-12-05, option (c)
+over MAP-DCL-001, pyEfis #756); this block fixes only the key.
+
 **GPS horizontal accuracy (`GPS_ACCURACY_HORIZ`)** -- meaning ratified
 2026-11-25 (Bill; card `8360436f` on AER-6461; SRC4, AER-6455; fix-gateway
 #246, merge `bfb7e0a`). The receiver's **95 % horizontal position accuracy**,
