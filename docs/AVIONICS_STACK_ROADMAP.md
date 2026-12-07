@@ -552,6 +552,41 @@ there: two maps on one screen zoom together. This block replaces the ladder-inde
 meaning of `control_bindings.md` `index_ladder` for this key. Its type, range and
 initial value stay in fix-gateway `config/database/custom.yaml`.
 
+**X-Plane flight plan crossfill (`XFILL`, `XFSTAT`, `XFMSG`)** -- ruled 2026-12-01
+(Bill promoted FPLX4, fix-gateway #281, with its scope and the five corrections
+of brief FPLX1 section 4.7: issue comment 7330985123; maos-workspace
+`makerplane/briefs/xplane_fpl_sync.md` sections 3.3, 4.4, 5 and 8; built in
+fix-gateway #398, AER-7315; `Architecture: pass` on #398, 2026-12-04). The plan
+the engine has loaded goes to X-Plane's navigator through the in-sim plugin
+`xplane-fpl-bridge`. It is read back and checked, or rolled back whole.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `XFILL` | `int` 0 off, 1 send (2, both ways, is FPLX6's and not minted); `initial` 1, because the shipped `crossfill:` block is off; persisted | The panel -- **one writer**. No control ships yet (`writers.yaml` `no_writer`); `state_persist` restores it at start, as a relay |
+| `XFSTAT` | `int` 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ; `tol` 3000, rewritten on every plugin heartbeat so it goes old when X-Plane stops | The `xplane` plugin's crossfill adapter -- **one writer** |
+| `XFMSG` | `str`, the last crossfill message (`XP SENT 6`, `XP NO APPROACH`, `XP NO FIX BLOSS`), `""` when there is nothing to say | Same |
+
+**Frozen decisions** (each from the 2026-12-01 promotion of #281 above): (a) Only
+a commit the engine accepted is sent. The adapter acts on `FPLLDSEQ` and reads the
+plan through the shared `fpl.loaded_plan`, never through the slots directly, so
+the `FPLLDSEQ == FPLSEQ` gate lives in one place (scope: "push on each new
+`FPLLDSEQ` (never a refused commit)"). (b) The whole plan or none: any read-back
+failure rolls X-Plane back to the plan it had. That covers a missing ident, an
+extra entry, a requested fix that comes back as a lat/lon entry (type 2048), and
+a position past 0.5 nm (1 nm for an airport) (scope; brief 5.5 as corrected by
+4.7 item 1). (c) Plans compare by content, as (ident, type, airway) in order,
+never as text, so an echo or a same-route recommit is not sent again (scope:
+"canonical-form echo suppression (section 3.3)"). (d) A crossfill message never
+goes on `FPLMSG`, which keeps the engine as its only writer (scope: the three
+new keys; brief 5.5). (e) This slice only sends. An edit made in the sim is
+reported (`XFSTAT` 4, `XP EDITED IN SIM`), never imported; the way back is FPLX6
+(item title: "one-way push"). (f) A part of our plan that does not cross (a SID,
+STAR or approach, until FPLX7) reads partial and is named on `XFMSG`, never
+dropped silently (scope: "procedures left out and annunciated `XP NO
+APPROACH`"). Widening `XFILL` to 2 is an enumeration change on an existing key.
+FPLX6's record must say what this release does with 2 and the order the repos
+release in.
+
 ## 10. Open problems & risk register
 
 | Item | Risk | Mitigation / note |
