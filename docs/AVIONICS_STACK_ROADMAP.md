@@ -480,6 +480,37 @@ Tessera page at the same moment swaps twice and leaves the radio where it was.
 Two presses on one head behave the same way. Changing that means changing
 Bill's AER-7243 verb, not this record.
 
+**NAV radio requests (`NAVnSTDFREQSET`, `NAVCMDn`)** -- writers recorded
+2026-12-08 (AVIONICS on AER-7591, applying "Writers by class" above; fix-gateway
+#439, pyEfis #771). **No FIX key is minted or changed**: the keys are NAVR1's,
+in fix-gateway `src/fixgw/config/database/ahrs.yaml` (AER-7529, fix-gateway
+#424, `doc/nav_radio_keys.md`; the `NAVCMDn` grant by Bill's NAVR1 item,
+2026-12-06). This block records who writes the request keys a NAV radio acts on.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `NAVnSTDFREQSET` | `int` kHz, the pilot's request to tune radio n's standby side (50 kHz channels in 108000-117950; the radio refuses and logs any other); the radio acts on every write | the panel only: the `nav_radio` instrument's knob (pyEfis #771). The panel counts as one writer, so this key has one writer, under class (a)'s rule |
+| `NAVCMDn` | `str` `"<seq> VERB"`, radio n's command channel; `SWAP` is the only verb | the panel (`nav_radio`'s flip-flop key and push, pyEfis #771) and, once built, the Tessera NAV page (NAVR2) -- **two writers, under class (c)** |
+
+**Frozen decisions:** (a) The radio's own reports (`NAVnFREQ`, `NAVnSTDFREQ`,
+`NAVnID`, `NAVnTYPE`) keep one writer, the receiver (X-Plane's NAV adapter, or
+`sdr_vor` on its slot). No head writes them, and a head shows a swap or a tune
+only when the radio reports it. (b) The `NAVCMDn` grant is closed, as for
+`COMCMDn`. fix-gateway's `COMMAND_KEYS` (`tools/check_key_writers.py:254-260`,
+`dev` at `8ed2b38`) names the panel and `tessera` for `NAVCMD1` and `NAVCMD2`,
+and fails on any other writer. A third head needs its own ruling. (c) As for
+`COMCMDn`, the seq and the verb share one key, so two heads cannot interleave
+writes across two keys. Both receivers act on every write, not on a change of
+seq. Each uses a database callback (`src/fixgw/plugins/xplane/nav.py:195` and
+`src/fixgw/plugins/sdr_vor/__init__.py:262`, `_request_callback`, fix-gateway
+`dev` at `8ed2b38`), and the item's value setter fires its callbacks on every
+write (`src/fixgw/database.py:257-270`), so two heads that pick the same seq
+still produce two commands. (d) Known residual, recorded here and not decided:
+the same as `COMCMDn`'s (d). `SWAP` is a toggle, so near-simultaneous
+flip-flops on two heads swap twice. `NAVnFREQSET` (the active-side request,
+`src/fixgw/database/writers.yaml:2830,2846`) has no writer yet. A head that
+takes it is a new entry here.
+
 **Commanded turn direction (`FPLTURN`)** -- ratified 2026-11-14 (Bill; minted
 2026-11-13 under the §9 governing rule by AVIONICS as the fix-gateway engine
 owner, AER-4541, QA1 F3; fix-gateway #171). On the KSSF RNAV 28 missed approach the CA climb is followed
