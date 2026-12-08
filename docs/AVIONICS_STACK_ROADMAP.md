@@ -516,6 +516,7 @@ pyEfis `instruments/map/layers`.
 | Key | Meaning | Writer / derivation |
 |---|---|---|
 | `MAPAIRPORTS` | Airports layer shown (`initial` true) | The panel (pyEfis map) -- **exactly one live writer**; `state_persist` restores it at start |
+| `MAPAIRSPACE` | Airspace layer shown (`initial` true) | Same (added under decision (b) with CAP-204: AIRSP4, fix-gateway #438) |
 | `MAPFIXES` | Fixes layer shown (`initial` false) | Same |
 | `MAPNAVAIDS` | Navaids layer shown (`initial` true) | Same |
 | `MAPAIRWAYS` | Airways layer shown (`initial` false) | Same |
