@@ -511,6 +511,33 @@ flip-flops on two heads swap twice. `NAVnFREQSET` (the active-side request,
 `src/fixgw/database/writers.yaml:2830,2846`) has no writer yet. A head that
 takes it is a new entry here.
 
+**AHRS pitch offset (`PITCHSET`)** -- writer recorded 2026-12-10 (AVIONICS on
+AER-7731, applying "Writers by class" above; fix-gateway #448 and #486, pyEfis
+#818). **No FIX key is minted, and its meaning does not change**: `PITCHSET` is
+in fix-gateway `src/fixgw/config/database/ahrs.yaml:982-989` (`dev` at
+`fbac4663`), a `float` in `deg`, -10.0 to 10.0, `tol` 0, restored at start by
+`state_persist`. The rulings are Bill's of 2026-12-06: PSET1 (fix-gateway #316)
+took it off the baro knob and set the +/-10 deg bound, and PSET2 (pyEfis #761)
+put it in the pyEfis system menu, "configurable live in the aircraft, but
+rarely seen or touched in any way". This block records who writes it.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `PITCHSET` | an installation value: the degrees `rpi_bno055` adds to its sensor's pitch before it writes `PITCH`, to trim for how the AHRS is mounted; positive raises the displayed nose | the panel only: the pyEfis system menu's Setup page (`src/pyefis/pitch_offset.py`, pyEfis #818). The panel counts as one writer, so this key has one writer, under class (a)'s rule. `state_persist` restores the saved value at start; it relays, and is not a second writer |
+
+**Frozen decisions:** (a) One writer, the panel (PSET2). No knob, button or
+external device writes it (PSET1), and it is not one of class (b)'s shared
+pilot settings. (b) The bound is the key's range, +/-10 deg (PSET1). The
+database clamps a write to it, and `rpi_bno055` clamps what it applies to the
+same bound, so a wider range in a custom database cannot pass it. (c) An old,
+bad or failed offset applies nothing (PSET1). (d) The panel writes it only on a
+confirmed change, never while the pilot adjusts, and shows the value the
+gateway reads back (PSET2's scope, promoted by Bill). (e) Recorded here and not
+decided: only `rpi_bno055` reads `PITCHSET` today. Every other attitude source
+ignores it, so on those installs a set offset moves nothing. The step the menu
+uses (0.1 deg, and `rpi_bno055` applying the fraction) is Bill's open question
+on AER-7747; this block records the key, not the step.
+
 **Commanded turn direction (`FPLTURN`)** -- ratified 2026-11-14 (Bill; minted
 2026-11-13 under the §9 governing rule by AVIONICS as the fix-gateway engine
 owner, AER-4541, QA1 F3; fix-gateway #171). On the KSSF RNAV 28 missed approach the CA climb is followed
