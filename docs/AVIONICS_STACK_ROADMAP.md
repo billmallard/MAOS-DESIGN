@@ -673,6 +673,40 @@ APPROACH`"). Widening `XFILL` to 2 is an enumeration change on an existing key.
 FPLX6's record must say what this release does with 2 and the order the repos
 release in.
 
+**Demo source keys (`DEMOLIVE`, `DEMOPAGE`, `DEMOLOOP`)** -- keys accepted by Bill
+with the demo-mode build (DEMO4 and DEMO12; maos-workspace
+`makerplane/briefs/demo_mode_redesign.md` sections 4, 6.2 and 7; recorded here by
+BRF76, MAOS-DESIGN#34). The demo source runs inside fix-gateway
+(`src/fixgw/plugins/demo`) and flies a synthetic route on a loop for a show unit.
+These three keys tell the panel that the data is the demo's, which page its script
+wants up, and when a new pass starts. Read against fix-gateway `dev` at `079e6fa`
+and pyEfis `dev` at `64576a0`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `DEMOLIVE` | `bool`, true while the demo source runs; `initial` false, `tol` 2000 | The `demo` plugin -- **one writer**. Written true about once a second while it runs and false when it stops, so it goes old 2 s after a demo that dies without clearing it. Reader: pyEfis's DEMO marking, on **every** install, kiosk or not; and the kiosk's visitor reset (below), which fires when it turns true and current |
+| `DEMOPAGE` | `str`, the page the demo script wants up: a pyEfis screen name, or `SCREEN/TAB` to bring a tab forward too; `""` is none | The `demo` plugin -- **one writer**, from the `pages:` schedule in its connection config, rewritten each loop. Reader: the pyEfis kiosk's page follower, **only in kiosk mode** |
+| `DEMOLOOP` | `int`, the pass now flying, 1 on the first and one more each time the route starts over; `initial` 0 | The `demo` plugin -- **one writer**, written as each pass starts. Optional: the demo runs without it. Reader: the pyEfis kiosk's visitor reset, only in kiosk mode |
+
+**Frozen decisions:** (a) The `demo` plugin is the only writer of all three. It
+refuses to start when another plugin writes any key it writes, and it refuses to
+start without `DEMOLIVE` and `DEMOPAGE`, so the demo cannot run without its
+marking's key. (b) `DEMOLIVE` drives an honesty marking, not a mode: pyEfis draws
+"DEMO -- simulated data" whenever the key is true and current, on any install,
+and the 2 s timeout means the marking cannot be on without the demo. (c)
+`DEMOPAGE` is presentation, not aircraft state. pyEfis honours it **only in kiosk
+mode** (`kiosk: {enabled: true}` in the pyEfis config); any other install ignores
+it. In kiosk mode any touch holds the panel where the attendee left it for
+`idle_return_s`, after which it rejoins the page the script is on now. It also
+rejoins at start and on a gateway reconnect, not only on a change, and an unknown
+screen or tab name is logged and ignored. (d) When `DEMOLOOP` moves, a kiosk with
+configured `defaults` writes its show defaults to the visitor settings (`NAVSRC`,
+`BARO`, `ALTSEL`, `MAPRANGE`). It does the same when the demo goes live and on the
+idle return. Without the key, it resets only on those two. The kiosk is part of
+the panel, which already writes those keys, so this adds no writer ("Writers by
+class" above). (e) The keys' type, range, initial value and timeout stay in
+fix-gateway `config/database/demo.yaml`.
+
 ## 10. Open problems & risk register
 
 | Item | Risk | Mitigation / note |
