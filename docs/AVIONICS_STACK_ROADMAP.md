@@ -511,6 +511,30 @@ flip-flops on two heads swap twice. `NAVnFREQSET` (the active-side request,
 `src/fixgw/database/writers.yaml:2830,2846`) has no writer yet. A head that
 takes it is a new entry here.
 
+**Heading (`HEAD`) writers: Dynon added** -- writers recorded 2026-12-12 (Bill; card
+d3d0ebac on AER-7848, accepted 2026-12-12; BACKLOG BRF43, fix-gateway #460 and #519).
+**No FIX key is minted or changed.** `HEAD` stays magnetic heading, `deg`, `0-359.9`
+(fix-gateway `src/fixgw/config/database/ahrs.yaml:164`). This block records one more
+writer on `HEAD`'s entry in the multi-writer baseline, an exception to class (a) of
+"Writers by class" above.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `HEAD` | Magnetic heading. Readers: pyEfis's HSI rose (`instruments/hsi/__init__.py:3025`), `compute`'s ADF bearing `ADF1BRG`, and `gdl90_out`'s ForeFlight AHRS message | baseline writers `canfix`, `mavlink`, `rpi_bno055` and `stratux`, and now `dynon`: the D10/D100 serial heading field, 000-359 (`src/fixgw/plugins/dynon/__init__.py:72-73` at fix-gateway #519 `a99c225c`) |
+| `YAW` | Unchanged | `dynon` no longer writes it. It wrote the heading there, and the key's `-180..180` range clamped every heading past 180. `mavlink` stays its one writer, so `YAW` leaves the baseline: 53 keys go to 52 (`tests/arch/key_writers_baseline.yaml:9,45` at `a99c225c`) |
+
+**Frozen decisions:** (a) This moves Dynon's existing heading to the right key. In
+practice it adds no new rival source: each of these plugins is an install's attitude
+source, and Dynon is already a baseline writer of `PITCH`, `ROLL`, `ROT`, `ALAT`,
+`VS`, `ALT` and `PALT`. (b) Known residual, recorded here and not decided: two of
+these writers enabled on one install still race on `HEAD`, as they already do on
+`PITCH` and `ROLL`. The class (a) remedy is a heading `select` over per-source keys.
+That needs new keys, so it is a separate backlog item. (c) `HEAD`'s grant is
+closed. `tools/check_key_writers.py` fails on any writer not in the baseline, and
+the baseline only shrinks. A sixth `HEAD` writer needs its own ruling. (d) Dynon's
+datum is recorded as magnetic (`writers.yaml` `HEAD` cell, `dynon`), but nobody
+has checked it against Dynon's serial spec.
+
 **Commanded turn direction (`FPLTURN`)** -- ratified 2026-11-14 (Bill; minted
 2026-11-13 under the §9 governing rule by AVIONICS as the fix-gateway engine
 owner, AER-4541, QA1 F3; fix-gateway #171). On the KSSF RNAV 28 missed approach the CA climb is followed
