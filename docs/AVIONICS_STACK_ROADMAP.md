@@ -673,6 +673,30 @@ APPROACH`"). Widening `XFILL` to 2 is an enumeration change on an existing key.
 FPLX6's record must say what this release does with 2 and the order the repos
 release in.
 
+**Build identity (`GATEWAY_BUILD`)** -- ruled 2026-12-12 (Bill; card bcd00c8d
+on AER-7821, BACKLOG BRF15, pyEfis#796; built in fix-gateway #523 at `91f68ac`
+and pyEfis #846; `Architecture: pass` on #523, 2026-12-12). The device reports
+the build of each of its three packages on the About screen and in the startup
+log, so a service history can record the configuration of each installation.
+Nothing leaves the device.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `GATEWAY_BUILD` | `str`, no units, `tol` 0: the `baseline-YYYY-MM-DD` tag at the installed commit (the latest cut when several share it), else `commit <12 hex>`, plus ` (modified)` when a tracked file differs from that commit; `""` when neither a git checkout nor a git install records one | The fixgw server, once at start, beside `GATEWAY_VERSION` -- **one writer** (`src/fixgw/build.py`, `server.py` `publish_identity`) |
+
+**Frozen decisions** (each from card bcd00c8d): (a) The build is a new key, not
+a longer `GATEWAY_VERSION`. `GATEWAY_VERSION` stays the bare package version,
+because the SVS screens show it in a field masked `X.X.XX` (card: "the SVS
+screens show GATEWAY_VERSION in a field sized for 2.3.0"). (b) A line that
+cannot be read says "unknown", and a patched checkout says "(modified)" (card
+prompt). Version skew is safe in every order: an older pyEfis never reads the
+key, a newer pyEfis shows "build unknown" for an older gateway, and a gateway
+whose database file lacks the key logs one line and starts. (c) pyefis-data's
+build is not a FIX key. It travels as an `updater` block (`version`, `build`)
+in the updater's `status.json`, a file contract between makerplane-data and
+pyEfis (card: "pyefis-data would add an updater block (version, build) to
+status.json").
+
 ## 10. Open problems & risk register
 
 | Item | Risk | Mitigation / note |
