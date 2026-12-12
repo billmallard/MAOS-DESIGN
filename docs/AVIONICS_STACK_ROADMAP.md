@@ -673,6 +673,32 @@ APPROACH`"). Widening `XFILL` to 2 is an enumeration change on an existing key.
 FPLX6's record must say what this release does with 2 and the order the repos
 release in.
 
+**Magnetic model in use (`MAGMODEL`)** -- ruled 2026-12-12 (Bill; card
+18ed1d9f on AER-7889, MAGVAR2; built in fix-gateway #524 at `a7502e9` and
+pyEfis #850; `Architecture: pass` on #524, 2026-12-12). fix-gateway's `magvar`
+compute function chooses the model behind `MAGVAR`: the built-in WMM, or a
+newer one from a makerplane-data `magmodel` pack (Bill on AER-7889: the
+built-in model is the fallback, a newer pack model overrides it). It
+publishes that choice.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `MAGMODEL` | `str`, no units, `tol` 0. The model behind `MAGVAR` and its source, `<name> <BUILTIN or PACK>`, for example `WMM2025 BUILTIN` or `WMM2025v2 PACK`. The `annunciate` flag is set while the date is past the model's validity | `compute` `magvar` only -- **one writer**. It is not written when the function stands aside for a simulator, so a sim session has no `MAGMODEL` |
+
+**Frozen decisions** (each from card 18ed1d9f): (a) An expired model is a
+caution, never a lockout. `MAGVAR` stays good, and `MAGMODEL`'s annunciate
+flag drives the CAS caution `MAG MODEL OLD`, through the CAS `annunciate:`
+condition (card: "CAS shows an amber caution, MAG MODEL OLD, while magnetic
+headings and the SVS keep working"). This changes BRF49's behaviour, where a
+model past its validity set `MAGVAR` bad; a date before the model's epoch is
+still bad. (b) pyEfis shows the key on About and never reconstructs it. When
+the key is absent (an older gateway, or a sim), About shows nothing for it
+(card: "the display should read which model is in use, not work it out").
+Version skew is safe in every order: an older pyEfis never reads `MAGMODEL`,
+and only sees `MAGVAR` stay good past the model's validity, which is decision
+(a); a newer pyEfis on an older gateway hides the line. No key changes units,
+scale or enumeration.
+
 ## 10. Open problems & risk register
 
 | Item | Risk | Mitigation / note |
