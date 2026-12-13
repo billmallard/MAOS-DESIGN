@@ -747,7 +747,7 @@ the engine has loaded goes to X-Plane's navigator through the in-sim plugin
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
-| `XFILL` | `int` 0 off, 1 send (2, both ways, is FPLX6's and not minted); `initial` 1, because the shipped `crossfill:` block is off; persisted | The panel -- **one writer**. No control ships yet (`writers.yaml` `no_writer`); `state_persist` restores it at start, as a relay |
+| `XFILL` | `int` 0 off, 1 send, 2 both ways (FPLX6, below); `initial` 1, because the shipped `crossfill:` block is off; persisted | The panel -- **one writer**. No control ships yet (`writers.yaml` `no_writer`); `state_persist` restores it at start, as a relay |
 | `XFSTAT` | `int` 0 no link, 1 in step, 2 syncing, 3 partial, 4 differ; `tol` 3000, rewritten on every plugin heartbeat so it goes old when X-Plane stops | The `xplane` plugin's crossfill adapter -- **one writer** |
 | `XFMSG` | `str`, the last crossfill message (`XP SENT 6`, `XP NO APPROACH`, `XP NO FIX BLOSS`), `""` when there is nothing to say | Same |
 
@@ -771,6 +771,53 @@ dropped silently (scope: "procedures left out and annunciated `XP NO
 APPROACH`"). Widening `XFILL` to 2 is an enumeration change on an existing key.
 FPLX6's record must say what this release does with 2 and the order the repos
 release in.
+
+**X-Plane's plan back to the glass (the `XFPL` block, `XFACK`, `XFAMSG`; `XFILL` 2)**
+-- ruled 2026-12-11 (Bill promoted FPLX6, fix-gateway #282, "yes, do all three":
+issue comment 7623838470, with the scope in the issue body; maos-workspace
+`makerplane/briefs/xplane_fpl_sync.md` sections 3.2, 5.5 and 7; built in
+fix-gateway #542 and pyEfis #864, AER-8025; `Architecture: pass` on #542,
+2026-12-13). With `XFILL` 2, an edit made in X-Plane's navigator crosses back.
+One pyEfis display, the one configured as the importer, rebuilds it from its own
+navdata and commits it as an ordinary edit.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `XFfID`, `XFfTYPE`, `XFfVIA`, `XFfLAT`, `XFfLON` (*f* 1-100) | En-route entry *f* of X-Plane's plan, departure to destination: its ident, its type as `FPLfTYPE`, the airway that reaches it (`""` direct), and X-Plane's position for it | The `xplane` plugin's crossfill adapter -- **one writer** (`sim`) |
+| `XFDEPRWY`, `XFSID`, `XFSIDTR`, `XFDESRWY`, `XFSTAR`, `XFSTARTR`, `XFAPP`, `XFAPPTR` | `str`, the procedures by coded ident, and their runways and transitions, from X-Plane's saved `.fms` header | Same |
+| `XFCYC`, `XFCOUNT` | `str` X-Plane's navdata cycle; `int` entries in the block, the airports included | Same |
+| `XFBASE` | `int`, the `FPLSEQ` on the bus when X-Plane's edit was seen | Same |
+| `XFSEQ` | `int`, written last, after every entry and header key; 0 = none since start | Same |
+| `XFAMSG` | `str` <=32 chars, why the importer refused (`XP FIX ABCDE NOT IN 2611`, `XP EDIT LOST`), `""` on a commit | The pyEfis editor on the importer display -- **one writer** (`pyefis/flightplan`) |
+| `XFACK` | `int`, `XFSEQ` once committed, `-XFSEQ` once refused; written after `XFAMSG` (the `FPLCMDACK` idiom) | Same |
+
+None is persisted. Readers: pyEfis's importer (the block), and the crossfill
+adapter (`XFACK`, `XFAMSG`).
+
+**Frozen decisions** (each from the 2026-12-11 promotion of #282 above): (a) X-Plane's
+plan arrives as its own block with `XFSEQ` last, not through `FPLIMP*`, which
+stays the pilot's Accept staging (scope: "the bridge publishes X-Plane's plan as
+the `XFPL...` block with `XFSEQ` last"). (b) The importer commits through the
+route block as any edit, so the route block keeps its one writer and the engine
+checks the plan as it checks any commit (scope: "commits it as an ordinary
+edit"). (c) The whole plan or none: any fix not within 0.5 nm of X-Plane's
+position (1 nm for an airport), any airway that does not pass through X-Plane's
+fixes, or any procedure not found by its coded ident refuses the import by name,
+and our plan is unchanged (scope: "refusal of the whole import on any unresolved
+fix, airway or procedure"; "same limits as the push"). (d) The glass wins. An
+X-Plane edit that arrives while a glass commit has not reached X-Plane is never
+offered. One the importer finds with `FPLSEQ` past `XFBASE` is refused as `XP
+EDIT LOST`, and X-Plane is sent the glass plan, on the ground (FPLX5a) (scope:
+"the collision rule (glass wins, `XP EDIT LOST`)"). `XFBASE` is not in brief
+section 7. It is the check that makes this rule hold when the two edits race.
+(e) On connect, or when `XFILL` goes on, a plan the engine has loaded is sent.
+With none, and `XFILL` 2, X-Plane's is offered (scope: "the start-up rule").
+(f) `XFILL` widens to 2 (scope: "`XFILL` 2"). Version skew: a gateway from
+before this record clamps a persisted 2 to 1 (send only) in the database
+setter. pyEfis reads no `XFILL`. A new gateway with an older pyEfis reads `XP
+NOT TAKEN` after 15 s, with both plans unchanged. A new pyEfis on an older
+gateway finds no block and imports nothing. Any order is safe. fix-gateway
+#542 releases first, because pyEfis #864 pins the register at its merge commit.
 
 ## 10. Open problems & risk register
 
