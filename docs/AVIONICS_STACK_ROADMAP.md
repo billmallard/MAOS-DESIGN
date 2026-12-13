@@ -651,11 +651,13 @@ the name is cut at 24 characters (brief section 5.3).
 | `FPLSfTRN` | `str`, `tol` 0: the coded en-route transition (`GVO`); `""` for none or vectors | as `FPLSfPID` |
 | `FPLSfRWY` | `str`, `tol` 0: a SID's departure runway, a STAR's runway transition, a straight-in approach's runway (`RW30`); `""` for none | as `FPLSfPID` |
 
-**Frozen decisions** (each from the 2026-12-11 ruling and the item Bill
-promoted): (a) New keys. `FPLSfID` keeps its meaning as the display name, and no
-reader rebuilds a coded ident from it. (b) A missed row repeats its approach's
-three. `""` means not known, never a guess. The engine reads the three on
-procedure rows only, so a waypoint or airway row has none. (c) The one reader
+**Frozen decisions** ((a) and (c) from the 2026-12-11 ruling and the item Bill
+promoted; (b) set in the build, fix-gateway #532, and Architecture's review of
+it, 2026-12-13; (d) as marked): (a) New keys. `FPLSfID` keeps its meaning as the
+display name, and no reader rebuilds a coded ident from it. (b) A missed row
+repeats its approach's three. `""` means not known, never a guess. The engine
+reads the three on procedure rows only, so a waypoint or airway row has none.
+(c) The one reader
 today is the X-Plane crossfill, through `fpl.loaded_plan`. It sends a
 procedure by these keys and checks every leg X-Plane builds against the plan's
 slots, so a code that does not match rolls the whole plan back by name.
