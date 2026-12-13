@@ -375,6 +375,78 @@ under "Divergence from upstream". (e) Rejected alternative: fix-gateway-only
 keys for tanks 5 and up. They would leave a tank that a CAN fuel node cannot
 report. fix-gateway's map rows are FUEL1i.
 
+**Fuel computer (flow totalizer)** -- ratified 2026-12-10 (Bill, AER-7686: D1,
+D3 and D4 as written, D2 as revised, card `confirmation:fuelc1:ratify:2`;
+FUELC1, AER-7675, fix-gateway `doc/fuel_computer.md` at `15a92c7`, #449;
+CAP-304). It integrates the fuel flow already on the bus into fuel used, and
+subtracts that from a fuel load the pilot sets. All of its outputs come from
+one fix-gateway plugin, `fuel`. The tank-sensor keys (`FUELQn`, `FUELQT`) are
+unchanged. All quantities are **usable** gallons, the FUEL1 D2 convention.
+"Brief section N" below is a section of `doc/fuel_computer.md`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FUELFT` | Total fuel flow, `float`, gal/hr, `0.0-200.0`, `tol` 2000 | `fuel` plugin: the sum of `FUELF1..FUELF<e>`. It **fails** while any engine's flow has never been written. That is unlike `FUELQT`'s `sum` (brief section 4). |
+| `FUELUSED` | Fuel used since the last fuel load, or, for a load applied `@START`, since the engine run began (brief section 3), `float`, gal, `0.0-999.9` | `fuel` plugin: the time integral of `FUELFT`. Valid from power-up, counting from 0 until the first load. |
+| `FUELREM` | Usable fuel remaining by flow, `float`, gal, `0.0-999.9` | `fuel` plugin: the fuel load minus `FUELUSED`. `fail` until a load is set. `bad` while the status (below) carries RESTORED or GAP. |
+| `ENDUR` | Time to burn `FUELREM` at the current `FUELFT`, `int`, s, `0-86400` | `fuel` plugin: `FUELREM / FUELFT * 3600`. It inherits `FUELREM`'s flags, and is `bad` while `FUELFT` is 0. |
+| `FUELDIFF` | `FUELREM - FUELQT`, `float`, gal, signed, `-999.9-999.9` | `fuel` plugin. `fail` while either input is failed or unwritten. Never acted on by the gateway (brief section 5). |
+| `FUELSTAT` | Status bitfield, `int`: `0x01` SET (a load has been entered), `0x02` RESTORED (carried across a gateway restart and not yet confirmed), `0x04` GAP (flow was missing for longer than its `tol`, so `FUELUSED` undercounts) | `fuel` plugin. It is cleared only by a pilot command (brief section 3). |
+| `FUELCMD` | Command, `str`, `"<seq> VERB [arg] [@START]"`, `tol` 0 | The panel (pyEfis, which counts as one writer). The verbs and the `@START` modifier are in brief section 3. If a second head ever writes it, `seq` arbitrates it as a class (c) channel, like `FPLCMD`. |
+| `FUELCMDACK` | `int`, `seq` on success, `-seq` on refusal | `fuel` plugin |
+| `FUELMSG` | Last refusal reason or note, `str`, 32 characters at most | `fuel` plugin |
+| `FUELREMX` | Usable fuel remaining reported by an **external** fuel computer, such as a Shadin FC-10's `ZR`, `float`, gal, `0.0-999.9` | That computer's source plugin (`shadin`), one writer. The `fuel` plugin does not read it. |
+
+Stage 2 (brief section 6). These keys are ratified with this block and built
+after it:
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FPLDESTDIS` / `FPLDESTETE` | Distance (nm, `float`) and time (s, `int`) along the plan to the **destination**, which is the last slot before a missed-approach segment, or the last slot when there is none | The flight plan engine. Same flags as `FPLREMDIS` / `FPLREMETE`, including `bad` below 30 kt GS. |
+| `FUELRNG` | Range at the current flow and groundspeed, `float`, nm | `fuel` plugin: `ENDUR / 3600 * GS`. It inherits the flags of `FUELREM`, `FUELFT` and `GS`. |
+| `FUELDEST` | Fuel remaining at the destination, `float`, gal, signed | `fuel` plugin: `FUELREM - FUELFT * FPLDESTETE / 3600`. `fail` with no active plan. It inherits the flags of every input. |
+
+**The command channel and the engine run** (D2 as revised, card
+`confirmation:fuelc1:ratify:2` on AER-7686, 2026-12-10; brief section 2, "The
+engine run", and section 3, "Applying a load as of engine start"). `FUELCMD`
+carries an optional `@START` modifier on `FULL`, `TABS` and `SET <gal>`, the
+verbs that state an absolute load, as in `"14 FULL @START"`. It applies the
+load as it stood when the engine run began, so `FUELUSED` becomes the burn
+since the run began and no burn is discarded. The run is marked by fresh
+`TACHe` readings only (not `old`, `bad` or `fail`), never by the flow: a run
+begins when any engine's `TACHe` rises above `start_rpm` while every engine is
+stopped, and ends when every engine has read below it for 10 s. `@START` is
+refused while the run is undecided, and `FUELCMD` is refused on any token the
+verb does not consume.
+
+**The register** (D1, AER-7686, 2026-12-10; brief section 10, the FUELC2
+`Architecture:` line). The `FUELCMD` grant is `(PANEL,)` in fix-gateway's
+`COMMAND_KEYS` (`tools/check_key_writers.py`), with `kind: command` on its
+`writers.yaml` row, as for `FPLCMD`. The grant is closed, as for `FPLCMD`: a
+second head, such as a Tessera fuel page, needs its own ruling. Each key's
+register row is minted with `no_writer` naming the row that adds its writer
+(FUELC3 for the stage 1 `fuel` keys, FUELC6 for `FUELRNG` and `FUELDEST`,
+FUELC4 for the panel's `FUELCMD`, FUELC8 for `FUELREMX`), and drops it when
+that row lands.
+
+**Frozen decisions** (each from Bill's ratification of D1 on AER-7686,
+2026-12-10; the `@START` sentence in (c) from D2 as revised, card
+`confirmation:fuelc1:ratify:2`): (a) Every key in this block has exactly one
+writer. That writer is the `fuel` plugin, except for `FUELCMD` (the panel)
+and `FUELREMX` (the external fuel computer's source plugin). The display
+reads them and never re-derives them (section 9, governing rule). (b)
+Quantities are usable gallons, in line with `FUELQn` (FUEL1 D2). Other units
+and mass are display conversions. (c) The integrator never writes a tank key,
+and nothing in the gateway changes `FUELREM` from the tank sensors. Only a
+pilot command can do that (`TANKS`). A load can be applied as of the start of
+the engine run (`@START`), and then `FUELUSED` counts the whole run's burn.
+(d) An external fuel computer, such as a Shadin FC-10, publishes its
+integrated remaining on `FUELREMX`, never on `FUELREM` and never again on
+`FUELQT`. `FUELREM` stays the `fuel` plugin's alone. If an installation ever
+needs one remaining figure chosen from both, a `select` joins them under
+"Writers by class" (a) above. That `select` is its own block, not this one.
+(e) No alert, threshold, reserve figure or colour belongs to this block.
+
 **Flight plan command channel (`FPLCMD`)** -- writers ratified 2026-11-25
 (Bill; card `bc9865d2` on AER-6518; FPA6, fix-gateway #250). **No FIX key is
 minted**: `FPLCMD` and `FPLCMDACK` are FP1's (`doc/flightplan_keys.md`, "Command
