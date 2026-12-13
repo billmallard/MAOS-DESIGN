@@ -634,6 +634,38 @@ may later set it for hold and PI turns. How the annunciation looks is Bill's
 direction" in `makerplane/briefs/flight_plan_plan.md` section 3.3.1
 (maos-workspace).
 
+**Coded procedure idents (`FPLSfPID`, `FPLSfTRN`, `FPLSfRWY`)** -- ruled
+2026-12-11 (Bill, in session: decision 3 of `xplane_fpl_sync.md` section 10,
+"procedure idents on the bus, not en-route only"; FPLX7 promoted by Bill,
+fix-gateway #283; built in fix-gateway #532 and pyEfis #853, AER-7812). They are
+three optional keys on the segment table, on its own index `f`, in
+`src/fixgw/config/database/flightplan.yaml:364-391` (fix-gateway #532 at
+`7bebc17`) and in `doc/flightplan_keys.md`, "Coded procedure idents (FPLX7)".
+`FPLSfID` is a display name, and it cannot be turned back into the coded ident
+another navigator needs: approach prefixes `D` and `S` both read `VORDME`, and
+the name is cut at 24 characters (brief section 5.3).
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FPLSfPID` | `str`, `tol` 0: a procedure row's coded procedure ident, as the navdata codes it (`R30`, `S29`, `FLOUT5`) | the pyEfis flight plan editor (`FixBridge.publish`); the demo's route generator (sim); the flight-plan engine republishes it on restore (relay) |
+| `FPLSfTRN` | `str`, `tol` 0: the coded en-route transition (`GVO`); `""` for none or vectors | as `FPLSfPID` |
+| `FPLSfRWY` | `str`, `tol` 0: a SID's departure runway, a STAR's runway transition, a straight-in approach's runway (`RW30`); `""` for none | as `FPLSfPID` |
+
+**Frozen decisions** (each from the 2026-12-11 ruling and the item Bill
+promoted): (a) New keys. `FPLSfID` keeps its meaning as the display name, and no
+reader rebuilds a coded ident from it. (b) A missed row repeats its approach's
+three. `""` means not known, never a guess. The engine reads the three on
+procedure rows only, so a waypoint or airway row has none. (c) The one reader
+today is the X-Plane crossfill, through `fpl.loaded_plan`. It sends a
+procedure by these keys and checks every leg X-Plane builds against the plan's
+slots, so a code that does not match rolls the whole plan back by name.
+(d) Recorded here, not decided: the release order is fix-gateway first, then
+pyEfis (#853 probes for the keys and writes none without them). A pyEfis from
+before FPLX7 writes six fields a row and leaves these three alone. Its
+procedure rows then keep what is on the bus, and (c) bounds the result. S-coded
+VOR/DME approaches that the sim's licensed data does not hold under that ident
+are refused by name (Bill accepted this on the AER-7812 card, 2026-12-13).
+
 **Map layer toggles (`MAPAIRPORTS` ... `MAPRIVERS`)** -- ruled 2026-12-01
 (Bill on AER-7052, CAP-217: one-tap per-layer toggles whose state persists and
 agrees across maps, with where that state lives left to Architecture;
