@@ -674,7 +674,8 @@ FPLX6's record must say what this release does with 2 and the order the repos
 release in.
 
 **Demo source keys (`DEMOLIVE`, `DEMOPAGE`, `DEMOLOOP`)** -- keys accepted by Bill
-with the demo-mode build (DEMO4 and DEMO12; maos-workspace
+with the demo-mode build (DEMO4 and DEMO12), and this record accepted as written
+2026-12-12 (Bill; card `1f8b0033` on AER-7874; maos-workspace
 `makerplane/briefs/demo_mode_redesign.md` sections 4, 6.2 and 7; recorded here by
 BRF76, MAOS-DESIGN#34). The demo source runs inside fix-gateway
 (`src/fixgw/plugins/demo`) and flies a synthetic route on a loop for a show unit.
