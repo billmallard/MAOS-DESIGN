@@ -449,12 +449,12 @@ needs one remaining figure chosen from both, a `select` joins them under
 
 **Engine-out glide reach** -- ratified 2026-12-14 (AER-7991: Bill, D1 to D4 as
 recommended, card `confirmation:glide1:ratify:1`; GLIDE1, AER-7737, pyEfis
-`docs/glide_guidance.md` at `829076e8`, #817 and #854; CAP-505). The reach of an
-unpowered glide at best-glide speed from the present position, height, wind and
-terrain. Every output comes from one fix-gateway plugin, `glide`. The best-glide
-speed is a new `IAS` aux slot. The glide ratio and the arrival height are plugin
-configuration (brief section 3), not keys. "Brief section N" below is a section
-of `docs/glide_guidance.md`.
+`docs/glide_guidance.md` at `25db2da`, the #854 merge, after #817; CAP-505). The
+reach of an unpowered glide at best-glide speed from the present position,
+height, wind and terrain. Every output comes from one fix-gateway plugin,
+`glide`. The best-glide speed is a new `IAS` aux slot. The glide ratio and the
+arrival height are plugin configuration (brief section 3), not keys. "Brief
+section N" below is a section of `docs/glide_guidance.md`.
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
