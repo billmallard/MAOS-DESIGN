@@ -447,6 +447,45 @@ needs one remaining figure chosen from both, a `select` joins them under
 "Writers by class" (a) above. That `select` is its own block, not this one.
 (e) No alert, threshold, reserve figure or colour belongs to this block.
 
+**Engine-out glide reach** -- ratified 2026-12-14 (AER-7991: Bill, D1 to D4 as
+recommended, card `confirmation:glide1:ratify:1`; GLIDE1, AER-7737, pyEfis
+`docs/glide_guidance.md` at `25db2da`, the #854 merge, after #817; CAP-505). The
+reach of an unpowered glide at best-glide speed from the present position,
+height, wind and terrain. Every output comes from one fix-gateway plugin,
+`glide`. The best-glide speed is a new `IAS` aux slot. The glide ratio and the
+arrival height are plugin configuration (brief section 3), not keys. "Brief
+section N" below is a section of `docs/glide_guidance.md`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `IAS.Vg` | Best-glide indicated airspeed, kt, an aux slot on `IAS` next to `Vy` | Init data: `aircraft.ini` (`IAS.Vg = <kt>`), delivered from PERF1 by config-pull (brief section 3). Like every other `IAS` aux, it has no live writer. |
+| `GLDSTAT` | Status bitfield, `int`. `0x01` NO PERF (glide ratio, arrival height or `IAS.Vg` unset), `0x02` NO POSITION (`LAT`, `LONG` or `TRACK` not fresh), `0x04` NO HEIGHT (`TALT` not fresh), `0x08` NO WIND (`WINDSPD` or `WINDDIR` not fresh), `0x10` NO AIR DATA (`DALT` or `MAGVAR` not fresh), `0x20` NO TERRAIN (a needed tile is missing), `0x40` NO AIRPORTS (the airport pack is missing, fails its table or `pack_meta` check, or a query fails). The ring is valid only while bits `0x01` to `0x20` are all clear. | `glide` plugin. Rewritten every second, `tol` 3000. |
+| `GLDRNG<i>` | Reach along a radial, `float`, nm, `i` = 1..36 (a literal, not a variable), on **true** bearing `(i - 1) * 10` deg | `glide` plugin. `fail` while the ring is not valid (`GLDSTAT`). Rewritten every second, `tol` 3000. |
+| `GLDAPTCNT` | Number of reachable airports listed, `int`, `0..j` | `glide` plugin. `fail` while the ring is not valid or `0x40` is set. |
+| `GLDAPT<j>` | Reachable airport identifier, `str`, nearest first; `j` = 1..5 | `glide` plugin. Rows past `GLDAPTCNT` are `fail`. |
+| `GLDAPTBRG<j>` | Bearing to it, **magnetic**, bearing-TO, `float`, `0.0-359.9` | `glide` plugin |
+| `GLDAPTDIS<j>` | Distance to it, `float`, nm | `glide` plugin |
+| `GLDAPTARR<j>` | Height on arrival above its field elevation, `float`, ft | `glide` plugin |
+| `GLDAPTRWY<j>` | Its longest runway, `int`, ft | `glide` plugin, from the same airport table pyEfis's `nearest()` reads |
+| `MAPGLIDE` | Map layer toggle for the glide ring | The panel, under the map-layer-toggle block ("Map layer toggles", 9.1), as for `MAPAIRPORTS` |
+
+**Frozen decisions** (Bill's ratification of D1 to D4 on AER-7991, card
+`confirmation:glide1:ratify:1`, 2026-12-14: (a) from D1 and D2, (d) from D4, the
+no-default clause of (f) from D3; (b), (c) and (e) are the brief's block as
+ratified with D1, the plugin whose outputs it defines): (a) Every key has
+exactly one writer: the `glide` plugin, except `IAS.Vg` (init data) and
+`MAPGLIDE` (the panel). The display reads the keys and never re-derives reach
+(section 9, governing rule). (b) The ring radials are indexed by **true**
+bearing, because the map draws in true and a magnetic index would rotate with
+`MAGVAR`. Airport bearings are magnetic and bearing-TO, like every bearing on
+the rose (decision (a) of the bearing-pointer block). (c) Height is `TALT`,
+never `ALT` (brief section 1.1). (d) The ring is published only when every input
+is fresh. There is no partial ring, no still-air ring when the wind is unknown,
+and no last good ring held over (brief section 5). (e) The list is reachable
+airports only, nearest first. The engine does not filter on runway length; the
+display dims short runways (NRSTRWY1's rule: dim, never hide). (f) No alert,
+threshold, colour or default value belongs to this block.
+
 **Flight plan command channel (`FPLCMD`)** -- writers ratified 2026-11-25
 (Bill; card `bc9865d2` on AER-6518; FPA6, fix-gateway #250). **No FIX key is
 minted**: `FPLCMD` and `FPLCMDACK` are FP1's (`doc/flightplan_keys.md`, "Command
