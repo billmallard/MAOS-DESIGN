@@ -562,6 +562,30 @@ reach the other. Closing it changes a FIX key's format (for example, the seq
 inside the `APCMD` string, as `FPLCMD` carries it), which is Bill's ruling. Not
 decided here: BACKLOG `AFC9` (maos-workspace, needs-Bill) drafts it.
 
+**Autopilot disconnect cause (`APDISCSRC`)** -- ratified 2026-12-17 (Bill:
+the latch rule on fix-gateway #565, 2026-12-15, the Garmin G3X pattern in
+`makerplane/briefs/crew_alerting.md`; the head-disconnect rule on card
+54aaeb99, AER-8312; APDISC1, AER-8181, fix-gateway #593). Mints one key beside
+AFC1's `APDISC`, and changes when `APDISC` clears.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `APDISCSRC` | `str`, why the latched disconnect happened: `PILOT`, `AUTO`, or `""` when `APDISC` is not set; tol 2000 | the autopilot source, from the same `Adapter` state as `APDISC`: `mavlink` live, `xplane` sim (AFC1's one-source rule) |
+| `APDISC` (changed) | `bool`, the disconnect alert. A `PILOT` alert clears itself after `pilot_disc_s` (5 s). An `AUTO` alert holds until the disconnect switch is pressed again with the autopilot disengaged, or until `APCMD DISC` | unchanged |
+
+**Frozen decisions:** (a) The cause comes from the autopilot source, never from
+a display, and an unknown cause is `AUTO`. (b) `PILOT` means the disengage
+followed the pilot's own disconnect within 2 s: the disconnect switch, or a
+disconnect the source sent for a head request. A pilot disconnect never
+replaces an `AUTO` alert that has not been acknowledged. (c) `APDISC` commits
+the pair: `APDISCSRC` is written before it on set and after it on clear. A
+reader treats an absent `APDISCSRC`, or `""` with `APDISC` set, as `AUTO`.
+(d) The names are `DISC_SOURCES` in fix-gateway `src/fixgw/autopilot_names.py`.
+(e) A head's `AP` or `DISC` disconnect counts as `PILOT` on every source,
+MAVLink included, not only the stick switch (Bill, card 54aaeb99 on AER-8312,
+2026-12-17). A disconnect the pilot commanded clears itself whichever control
+sent it, and one the pilot did not command latches as `AUTO`.
+
 **COM radio requests (`COMSTDFREQSETn`, `COMCMDn`)** -- writers recorded
 2026-12-05 (AVIONICS on AER-7362, applying "Writers by class" above; fix-gateway
 #412, pyEfis #752). **No FIX key is minted or changed**: both keys are in
