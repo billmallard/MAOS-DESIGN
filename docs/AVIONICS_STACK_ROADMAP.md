@@ -447,6 +447,45 @@ needs one remaining figure chosen from both, a `select` joins them under
 "Writers by class" (a) above. That `select` is its own block, not this one.
 (e) No alert, threshold, reserve figure or colour belongs to this block.
 
+**Engine-out glide reach** -- ratified 2026-12-14 (AER-7991: Bill, D1 to D4 as
+recommended, card `confirmation:glide1:ratify:1`; GLIDE1, AER-7737, pyEfis
+`docs/glide_guidance.md` at `25db2da`, the #854 merge, after #817; CAP-505). The
+reach of an unpowered glide at best-glide speed from the present position,
+height, wind and terrain. Every output comes from one fix-gateway plugin,
+`glide`. The best-glide speed is a new `IAS` aux slot. The glide ratio and the
+arrival height are plugin configuration (brief section 3), not keys. "Brief
+section N" below is a section of `docs/glide_guidance.md`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `IAS.Vg` | Best-glide indicated airspeed, kt, an aux slot on `IAS` next to `Vy` | Init data: `aircraft.ini` (`IAS.Vg = <kt>`), delivered from PERF1 by config-pull (brief section 3). Like every other `IAS` aux, it has no live writer. |
+| `GLDSTAT` | Status bitfield, `int`. `0x01` NO PERF (glide ratio, arrival height or `IAS.Vg` unset), `0x02` NO POSITION (`LAT`, `LONG` or `TRACK` not fresh), `0x04` NO HEIGHT (`TALT` not fresh), `0x08` NO WIND (`WINDSPD` or `WINDDIR` not fresh), `0x10` NO AIR DATA (`DALT` or `MAGVAR` not fresh), `0x20` NO TERRAIN (a needed tile is missing), `0x40` NO AIRPORTS (the airport pack is missing, fails its table or `pack_meta` check, or a query fails). The ring is valid only while bits `0x01` to `0x20` are all clear. | `glide` plugin. Rewritten every second, `tol` 3000. |
+| `GLDRNG<i>` | Reach along a radial, `float`, nm, `i` = 1..36 (a literal, not a variable), on **true** bearing `(i - 1) * 10` deg | `glide` plugin. `fail` while the ring is not valid (`GLDSTAT`). Rewritten every second, `tol` 3000. |
+| `GLDAPTCNT` | Number of reachable airports listed, `int`, `0..j` | `glide` plugin. `fail` while the ring is not valid or `0x40` is set. |
+| `GLDAPT<j>` | Reachable airport identifier, `str`, nearest first; `j` = 1..5 | `glide` plugin. Rows past `GLDAPTCNT` are `fail`. |
+| `GLDAPTBRG<j>` | Bearing to it, **magnetic**, bearing-TO, `float`, `0.0-359.9` | `glide` plugin |
+| `GLDAPTDIS<j>` | Distance to it, `float`, nm | `glide` plugin |
+| `GLDAPTARR<j>` | Height on arrival above its field elevation, `float`, ft | `glide` plugin |
+| `GLDAPTRWY<j>` | Its longest runway, `int`, ft | `glide` plugin, from the same airport table pyEfis's `nearest()` reads |
+| `MAPGLIDE` | Map layer toggle for the glide ring | The panel, under the map-layer-toggle block ("Map layer toggles", 9.1), as for `MAPAIRPORTS` |
+
+**Frozen decisions** (Bill's ratification of D1 to D4 on AER-7991, card
+`confirmation:glide1:ratify:1`, 2026-12-14: (a) from D1 and D2, (d) from D4, the
+no-default clause of (f) from D3; (b), (c) and (e) are the brief's block as
+ratified with D1, the plugin whose outputs it defines): (a) Every key has
+exactly one writer: the `glide` plugin, except `IAS.Vg` (init data) and
+`MAPGLIDE` (the panel). The display reads the keys and never re-derives reach
+(section 9, governing rule). (b) The ring radials are indexed by **true**
+bearing, because the map draws in true and a magnetic index would rotate with
+`MAGVAR`. Airport bearings are magnetic and bearing-TO, like every bearing on
+the rose (decision (a) of the bearing-pointer block). (c) Height is `TALT`,
+never `ALT` (brief section 1.1). (d) The ring is published only when every input
+is fresh. There is no partial ring, no still-air ring when the wind is unknown,
+and no last good ring held over (brief section 5). (e) The list is reachable
+airports only, nearest first. The engine does not filter on runway length; the
+display dims short runways (NRSTRWY1's rule: dim, never hide). (f) No alert,
+threshold, colour or default value belongs to this block.
+
 **Flight plan command channel (`FPLCMD`)** -- writers ratified 2026-11-25
 (Bill; card `bc9865d2` on AER-6518; FPA6, fix-gateway #250). **No FIX key is
 minted**: `FPLCMD` and `FPLCMDACK` are FP1's (`doc/flightplan_keys.md`, "Command
@@ -522,6 +561,30 @@ is narrow: two presses on two heads within the time one head's writes take to
 reach the other. Closing it changes a FIX key's format (for example, the seq
 inside the `APCMD` string, as `FPLCMD` carries it), which is Bill's ruling. Not
 decided here: BACKLOG `AFC9` (maos-workspace, needs-Bill) drafts it.
+
+**Autopilot disconnect cause (`APDISCSRC`)** -- ratified 2026-12-17 (Bill:
+the latch rule on fix-gateway #565, 2026-12-15, the Garmin G3X pattern in
+`makerplane/briefs/crew_alerting.md`; the head-disconnect rule on card
+54aaeb99, AER-8312; APDISC1, AER-8181, fix-gateway #593). Mints one key beside
+AFC1's `APDISC`, and changes when `APDISC` clears.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `APDISCSRC` | `str`, why the latched disconnect happened: `PILOT`, `AUTO`, or `""` when `APDISC` is not set; tol 2000 | the autopilot source, from the same `Adapter` state as `APDISC`: `mavlink` live, `xplane` sim (AFC1's one-source rule) |
+| `APDISC` (changed) | `bool`, the disconnect alert. A `PILOT` alert clears itself after `pilot_disc_s` (5 s). An `AUTO` alert holds until the disconnect switch is pressed again with the autopilot disengaged, or until `APCMD DISC` | unchanged |
+
+**Frozen decisions:** (a) The cause comes from the autopilot source, never from
+a display, and an unknown cause is `AUTO`. (b) `PILOT` means the disengage
+followed the pilot's own disconnect within 2 s: the disconnect switch, or a
+disconnect the source sent for a head request. A pilot disconnect never
+replaces an `AUTO` alert that has not been acknowledged. (c) `APDISC` commits
+the pair: `APDISCSRC` is written before it on set and after it on clear. A
+reader treats an absent `APDISCSRC`, or `""` with `APDISC` set, as `AUTO`.
+(d) The names are `DISC_SOURCES` in fix-gateway `src/fixgw/autopilot_names.py`.
+(e) A head's `AP` or `DISC` disconnect counts as `PILOT` on every source,
+MAVLink included, not only the stick switch (Bill, card 54aaeb99 on AER-8312,
+2026-12-17). A disconnect the pilot commanded clears itself whichever control
+sent it, and one the pilot did not command latches as `AUTO`.
 
 **COM radio requests (`COMSTDFREQSETn`, `COMCMDn`)** -- writers recorded
 2026-12-05 (AVIONICS on AER-7362, applying "Writers by class" above; fix-gateway
@@ -610,6 +673,30 @@ ignores it, so on those installs a set offset moves nothing. The step the menu
 uses (0.1 deg, and `rpi_bno055` applying the fraction) is Bill's open question
 on AER-7747; this block records the key, not the step.
 
+**Heading (`HEAD`) writers: Dynon added** -- writers recorded 2026-12-12 (Bill; card
+d3d0ebac on AER-7848, accepted 2026-12-12; BACKLOG BRF43, fix-gateway #460 and #519).
+**No FIX key is minted or changed.** `HEAD` stays magnetic heading, `deg`, `0-359.9`
+(fix-gateway `src/fixgw/config/database/ahrs.yaml:164`). This block records one more
+writer on `HEAD`'s entry in the multi-writer baseline, an exception to class (a) of
+"Writers by class" above.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `HEAD` | Magnetic heading. Readers: pyEfis's HSI rose (`instruments/hsi/__init__.py:3025`), `compute`'s ADF bearing `ADF1BRG`, and `gdl90_out`'s ForeFlight AHRS message | baseline writers `canfix`, `mavlink`, `rpi_bno055` and `stratux`, and now `dynon`: the D10/D100 serial heading field, 000-359 (`src/fixgw/plugins/dynon/__init__.py:72-73` at fix-gateway #519 `a99c225c`) |
+| `YAW` | Unchanged | `dynon` no longer writes it. It wrote the heading there, and the key's `-180..180` range clamped every heading past 180. `mavlink` stays its one writer, so `YAW` leaves the baseline: 53 keys go to 52 (`tests/arch/key_writers_baseline.yaml:9,45` at `a99c225c`) |
+
+**Frozen decisions:** (a) This moves Dynon's existing heading to the right key. In
+practice it adds no new rival source: each of these plugins is an install's attitude
+source, and Dynon is already a baseline writer of `PITCH`, `ROLL`, `ROT`, `ALAT`,
+`VS`, `ALT` and `PALT`. (b) Known residual, recorded here and not decided: two of
+these writers enabled on one install still race on `HEAD`, as they already do on
+`PITCH` and `ROLL`. The class (a) remedy is a heading `select` over per-source keys.
+That needs new keys, so it is a separate backlog item. (c) `HEAD`'s grant is
+closed. `tools/check_key_writers.py` fails on any writer not in the baseline, and
+the baseline only shrinks. A sixth `HEAD` writer needs its own ruling. (d) Dynon's
+datum is recorded as magnetic (`writers.yaml` `HEAD` cell, `dynon`), but nobody
+has checked it against Dynon's serial spec.
+
 **Commanded turn direction (`FPLTURN`)** -- ratified 2026-11-14 (Bill; minted
 2026-11-13 under the §9 governing rule by AVIONICS as the fix-gateway engine
 owner, AER-4541, QA1 F3; fix-gateway #171). On the KSSF RNAV 28 missed approach the CA climb is followed
@@ -633,6 +720,40 @@ may later set it for hold and PI turns. How the annunciation looks is Bill's
 (PA9, AER-1608). The guidance rule itself is row "DF with a coded turn
 direction" in `makerplane/briefs/flight_plan_plan.md` section 3.3.1
 (maos-workspace).
+
+**Coded procedure idents (`FPLSfPID`, `FPLSfTRN`, `FPLSfRWY`)** -- ruled
+2026-12-11 (Bill, in session: decision 3 of `xplane_fpl_sync.md` section 10,
+"procedure idents on the bus, not en-route only"; FPLX7 promoted by Bill,
+fix-gateway #283; built in fix-gateway #532 and pyEfis #853, AER-7812). They are
+three optional keys on the segment table, on its own index `f`, in
+`src/fixgw/config/database/flightplan.yaml:364-391` (fix-gateway #532 at
+`7bebc17`) and in `doc/flightplan_keys.md`, "Coded procedure idents (FPLX7)".
+`FPLSfID` is a display name, and it cannot be turned back into the coded ident
+another navigator needs: approach prefixes `D` and `S` both read `VORDME`, and
+the name is cut at 24 characters (brief section 5.3).
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FPLSfPID` | `str`, `tol` 0: a procedure row's coded procedure ident, as the navdata codes it (`R30`, `S29`, `FLOUT5`) | the pyEfis flight plan editor (`FixBridge.publish`); the demo's route generator (sim); the flight-plan engine republishes it on restore (relay) |
+| `FPLSfTRN` | `str`, `tol` 0: the coded en-route transition (`GVO`); `""` for none or vectors | as `FPLSfPID` |
+| `FPLSfRWY` | `str`, `tol` 0: a SID's departure runway, a STAR's runway transition, a straight-in approach's runway (`RW30`); `""` for none | as `FPLSfPID` |
+
+**Frozen decisions** ((a) and (c) from the 2026-12-11 ruling and the item Bill
+promoted; (b) set in the build, fix-gateway #532, and Architecture's review of
+it, 2026-12-13; (d) as marked): (a) New keys. `FPLSfID` keeps its meaning as the
+display name, and no reader rebuilds a coded ident from it. (b) A missed row
+repeats its approach's three. `""` means not known, never a guess. The engine
+reads the three on procedure rows only, so a waypoint or airway row has none.
+(c) The one reader
+today is the X-Plane crossfill, through `fpl.loaded_plan`. It sends a
+procedure by these keys and checks every leg X-Plane builds against the plan's
+slots, so a code that does not match rolls the whole plan back by name.
+(d) Recorded here, not decided: the release order is fix-gateway first, then
+pyEfis (#853 probes for the keys and writes none without them). A pyEfis from
+before FPLX7 writes six fields a row and leaves these three alone. Its
+procedure rows then keep what is on the bus, and (c) bounds the result. S-coded
+VOR/DME approaches that the sim's licensed data does not hold under that ident
+are refused by name (Bill accepted this on the AER-7812 card, 2026-12-13).
 
 **Map layer toggles (`MAPAIRPORTS` ... `MAPRIVERS`)** -- ruled 2026-12-01
 (Bill on AER-7052, CAP-217: one-tap per-layer toggles whose state persists and
@@ -771,6 +892,65 @@ dropped silently (scope: "procedures left out and annunciated `XP NO
 APPROACH`"). Widening `XFILL` to 2 is an enumeration change on an existing key.
 FPLX6's record must say what this release does with 2 and the order the repos
 release in.
+
+**Demo source keys (`DEMOLIVE`, `DEMOPAGE`, `DEMOLOOP`)** -- keys accepted by Bill
+with the demo-mode build (DEMO4 and DEMO12), and this record accepted as written
+2026-12-12 (Bill; card `1f8b0033` on AER-7874; maos-workspace
+`makerplane/briefs/demo_mode_redesign.md` sections 4, 6.2 and 7; recorded here by
+BRF76, MAOS-DESIGN#34). The demo source runs inside fix-gateway
+(`src/fixgw/plugins/demo`) and flies a synthetic route on a loop for a show unit.
+These three keys tell the panel that the data is the demo's, which page its script
+wants up, and when a new pass starts. Read against fix-gateway `dev` at `079e6fa`
+and pyEfis `dev` at `64576a0`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `DEMOLIVE` | `bool`, true while the demo source runs; `initial` false, `tol` 2000 | The `demo` plugin -- **one writer**. Written true about once a second while it runs and false when it stops, so it goes old 2 s after a demo that dies without clearing it. Reader: pyEfis's DEMO marking, on **every** install, kiosk or not; and the kiosk's visitor reset (below), which fires when it turns true and current |
+| `DEMOPAGE` | `str`, the page the demo script wants up: a pyEfis screen name, or `SCREEN/TAB` to bring a tab forward too; `""` is none | The `demo` plugin -- **one writer**, from the `pages:` schedule in its connection config, rewritten each loop. Reader: the pyEfis kiosk's page follower, **only in kiosk mode** |
+| `DEMOLOOP` | `int`, the pass now flying, 1 on the first and one more each time the route starts over; `initial` 0 | The `demo` plugin -- **one writer**, written as each pass starts. Optional: the demo runs without it. Reader: the pyEfis kiosk's visitor reset, only in kiosk mode |
+
+**Frozen decisions:** (a) The `demo` plugin is the only writer of all three. It
+refuses to start when another plugin writes any key it writes, and it refuses to
+start without `DEMOLIVE` and `DEMOPAGE`, so the demo cannot run without its
+marking's key. (b) `DEMOLIVE` drives an honesty marking, not a mode: pyEfis draws
+"DEMO -- simulated data" whenever the key is true and current, on any install,
+and the 2 s timeout means the marking cannot be on without the demo. (c)
+`DEMOPAGE` is presentation, not aircraft state. pyEfis honours it **only in kiosk
+mode** (`kiosk: {enabled: true}` in the pyEfis config); any other install ignores
+it. In kiosk mode any touch holds the panel where the attendee left it for
+`idle_return_s`, after which it rejoins the page the script is on now. It also
+rejoins at start and on a gateway reconnect, not only on a change, and an unknown
+screen or tab name is logged and ignored. (d) When `DEMOLOOP` moves, a kiosk with
+configured `defaults` writes its show defaults to the visitor settings (`NAVSRC`,
+`BARO`, `ALTSEL`, `MAPRANGE`). It does the same when the demo goes live and on the
+idle return. Without the key, it resets only on those two. The kiosk is part of
+the panel, which already writes those keys, so this adds no writer ("Writers by
+class" above). (e) The keys' type, range, initial value and timeout stay in
+fix-gateway `config/database/demo.yaml`.
+
+**Build identity (`GATEWAY_BUILD`)** -- ruled 2026-12-12 (Bill; card bcd00c8d
+on AER-7821, BACKLOG BRF15, pyEfis#796; built in fix-gateway #523 at `91f68ac`
+and pyEfis #846; `Architecture: pass` on #523, 2026-12-12). The device reports
+the build of each of its three packages on the About screen and in the startup
+log, so a service history can record the configuration of each installation.
+Nothing leaves the device.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `GATEWAY_BUILD` | `str`, no units, `tol` 0: the `baseline-YYYY-MM-DD` tag at the installed commit (the latest cut when several share it), else `commit <12 hex>`, plus ` (modified)` when a tracked file differs from that commit; `""` when neither a git checkout nor a git install records one | The fixgw server, once at start, beside `GATEWAY_VERSION` -- **one writer** (`src/fixgw/build.py`, `server.py` `publish_identity`) |
+
+**Frozen decisions** (each from card bcd00c8d): (a) The build is a new key, not
+a longer `GATEWAY_VERSION`. `GATEWAY_VERSION` stays the bare package version,
+because the SVS screens show it in a field masked `X.X.XX` (card: "the SVS
+screens show GATEWAY_VERSION in a field sized for 2.3.0"). (b) A line that
+cannot be read says "unknown", and a patched checkout says "(modified)" (card
+prompt). Version skew is safe in every order: an older pyEfis never reads the
+key, a newer pyEfis shows "build unknown" for an older gateway, and a gateway
+whose database file lacks the key logs one line and starts. (c) pyefis-data's
+build is not a FIX key. It travels as an `updater` block (`version`, `build`)
+in the updater's `status.json`, a file contract between makerplane-data and
+pyEfis (card: "pyefis-data would add an updater block (version, build) to
+status.json").
 
 **X-Plane's plan back to the glass (the `XFPL` block, `XFACK`, `XFAMSG`; `XFILL` 2)**
 -- ruled 2026-12-11 (Bill promoted FPLX6, fix-gateway #282, "yes, do all three":
