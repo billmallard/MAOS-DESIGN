@@ -697,7 +697,7 @@ control head (XPDR6), a box plugin writing the channel, or any third writer
 needs its own ruling (Elon, AER-8418, 2026-12-18). Every verb but `IDENT` is an
 absolute target, and the transponder acts on every write, not on a change of
 seq. (j) Known residual, accepted with the grant (Elon, AER-8418): two heads
-entering different codes at once both land, in seq order; the transponder
+entering different codes at once both land, in arrival order; the transponder
 reports the last, and both heads show that report within the adapter's 2 s
 settle. Two `IDENT`s from two heads are two presses, as `COMCMDn`'s (d).
 
