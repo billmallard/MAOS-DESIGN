@@ -660,12 +660,12 @@ AER-8341, 2026-12-17. One transponder per aircraft, so no key carries an index.
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
-| `XPDRCODE` | `int` 0-7777, the code as four octal digits written in decimal (1200 is 1200); a reported code with a digit 8 or 9 is written `fail` | the transponder adapter, one writer (class (a)): the X-Plane `xpdr` adapter is its `sim` writer, a box plugin its `writers` entry |
+| `XPDRCODE` | `int` 0-7777, the code as four octal digits written in decimal (1200 is 1200); a reported code with a digit 8 or 9 is written `fail` | the transponder adapter, one writer (class (a)): the X-Plane `xpdr` adapter is its `sim` writer; with the transponder on CAN-FIX, `canfix` (`transponder: on_can`, from 1236) is its `writers` entry (XPDR6) |
 | `XPDRMODE` | `int` enum: 0 OFF, 1 STBY, 2 ON, 3 ALT, 4 GND, 5 TEST; what the box is doing, including a GND it chose itself | the transponder adapter |
 | `XPDRREPLY` | `bool`, the reply indicator: true while the transponder replies, so false in OFF and STBY | the transponder adapter |
 | `XPDRIDENT` | `bool`, true while the IDENT period runs | the transponder adapter |
-| `XPDRALT` | `int` ft, -1000 to 126700, the pressure altitude the box transmits in 100 ft steps | the transponder adapter, when the box reports it; no writer on the sim bench (`no_writer`) |
-| `XPDRADSB` | `bool`, ADS-B Out transmitting; `fail` on a reported ADS-B Out fault | as `XPDRALT` |
+| `XPDRALT` | `int` ft, -1000 to 126700, the pressure altitude the box transmits in 100 ft steps | the transponder adapter, when the box reports it: `canfix` from 1239 with the transponder on CAN-FIX (XPDR6); no writer on the sim bench, which reports none |
+| `XPDRADSB` | `bool`, ADS-B Out transmitting; `fail` on a reported ADS-B Out fault | as `XPDRALT`, from 1237 b5, failed by b7 |
 | `XPDRFLTID` | `str` up to 8 characters, the flight ID the box transmits | the transponder adapter |
 | `XPDRSPECIAL` | `int` enum: 0 none, 1 7500, 2 7600-7677, 3 7700-7776, 4 7777 (AIM 4-1-20.e); carries `XPDRCODE`'s flags | `compute`, function `xpdr_special`, one writer |
 | `XPDRCMD` | `str` `"<seq> VERB [arg]"`: `CODE dddd`, `VFR`, `MODE OFF\|STBY\|ON\|ALT\|GND`, `IDENT`, `FLTID id`; tol 0 | the panel and the Tessera XPDR page -- **two writers, under class (c)** |
@@ -700,6 +700,24 @@ seq. (j) Known residual, accepted with the grant (Elon, AER-8418): two heads
 entering different codes at once both land, in arrival order; the transponder
 reports the last, and both heads show that report within the adapter's 2 s
 settle. Two `IDENT`s from two heads are two presses, as `COMCMDn`'s (d).
+(k) CAN-FIX carries the transponder in canfix plugin code, not `map.yaml`
+rows, and canfix is the transponder adapter when the transponder is on CAN
+(Bill, 2026-12-18, promotion packet AER-8398: XPDR6, fix-gateway #606, whose
+spec block names canfix that installation's `writers: [canfix]` entry; built
+by fix-gateway #635, AER-8507). canfix's `transponder:` setting names the
+installation, and ships `none`
+(`src/fixgw/config/connections/canfix.yaml:25` at #635 head `96771871`).
+`on_can`: canfix writes every reported key from 1236-1239 and reads `XPDRCMD`,
+which it sends as 274 b0-b4, b6, b7, 308 and 1238. `not_on_can`: canfix only
+reads the keys and sends the fresh ones on 1236-1239. canfix and the X-Plane
+adapter are alternative installations of one transponder, as every `sim`
+writer is the alternative to its key's live writer (`YDENG`, `writers:
+[mavlink]`, `sim: [xplane]`); the register counts `sim` outside the live
+writers (`tools/check_key_writers.py:1391` on `dev` `ba8dac79`), so class (a) holds with no
+`select`. Configuration, not a selector, keeps them apart: a gateway set to
+both writes from both, and the database logs the second-writer warning naming
+each (`src/fixgw/database.py:177` on `dev`, PROV6). canfix writing `XPDRCMD` from a CAN
+control head's 274 is still outside the grant in (i).
 
 **AHRS pitch offset (`PITCHSET`)** -- writer recorded 2026-12-10 (AVIONICS on
 AER-7731, applying "Writers by class" above; fix-gateway #448 and #486, pyEfis
