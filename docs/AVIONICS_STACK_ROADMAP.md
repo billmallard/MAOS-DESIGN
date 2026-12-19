@@ -646,6 +646,61 @@ flip-flops on two heads swap twice. `NAVnFREQSET` (the active-side request,
 `src/fixgw/database/writers.yaml:2830,2846`) has no writer yet. A head that
 takes it is a new entry here.
 
+**Transponder control (`XPDRCODE`, `XPDRMODE`, `XPDRREPLY`, `XPDRIDENT`,
+`XPDRALT`, `XPDRADSB`, `XPDRFLTID`, `XPDRSPECIAL`, `XPDRCMD`)** -- keys ruled
+2026-12-18 (Bill; card 94c4716a on promotion packet AER-8398, recorded on
+fix-gateway#604: "mint the nine `XPDR*` keys as Architecture amended them
+(spec `doc/transponder_control_spec.md` section 4, A1-A8 on AER-8341), with no
+air/ground key"); the `XPDRCMD` grant ruled 2026-12-18 (Elon, AER-8418, under
+ORG-019). Minted by XPDR1 (AER-8407, fix-gateway #618) in
+`src/fixgw/config/database/transponder.yaml`; the one live key and verb table
+is fix-gateway `doc/transponder_keys.md`. The contract is XPDR0's (AER-8334,
+fix-gateway #590 and #602), passed by Architecture with amendments A1-A8 on
+AER-8341, 2026-12-17. One transponder per aircraft, so no key carries an index.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `XPDRCODE` | `int` 0-7777, the code as four octal digits written in decimal (1200 is 1200); a reported code with a digit 8 or 9 is written `fail` | the transponder adapter, one writer (class (a)): the X-Plane `xpdr` adapter is its `sim` writer, a box plugin its `writers` entry |
+| `XPDRMODE` | `int` enum: 0 OFF, 1 STBY, 2 ON, 3 ALT, 4 GND, 5 TEST; what the box is doing, including a GND it chose itself | the transponder adapter |
+| `XPDRREPLY` | `bool`, the reply indicator: true while the transponder replies, so false in OFF and STBY | the transponder adapter |
+| `XPDRIDENT` | `bool`, true while the IDENT period runs | the transponder adapter |
+| `XPDRALT` | `int` ft, -1000 to 126700, the pressure altitude the box transmits in 100 ft steps | the transponder adapter, when the box reports it; no writer on the sim bench (`no_writer`) |
+| `XPDRADSB` | `bool`, ADS-B Out transmitting; `fail` on a reported ADS-B Out fault | as `XPDRALT` |
+| `XPDRFLTID` | `str` up to 8 characters, the flight ID the box transmits | the transponder adapter |
+| `XPDRSPECIAL` | `int` enum: 0 none, 1 7500, 2 7600-7677, 3 7700-7776, 4 7777 (AIM 4-1-20.e); carries `XPDRCODE`'s flags | `compute`, function `xpdr_special`, one writer |
+| `XPDRCMD` | `str` `"<seq> VERB [arg]"`: `CODE dddd`, `VFR`, `MODE OFF\|STBY\|ON\|ALT\|GND`, `IDENT`, `FLTID id`; tol 0 | the panel and the Tessera XPDR page -- **two writers, under class (c)** |
+
+**Frozen decisions:** (a) The transponder reports, the pilot asks. Every
+reported key has one writer, the transponder's adapter, and a head shows the
+report, never a request; there is no acknowledgement key (Bill's 2026-12-18
+ruling, spec 4.1). (b) A code is a verb on the command channel, sent whole,
+never digit by digit, and there is no `...SET` key (spec 4.2 call 1, in Bill's
+ruling). (c) IDENT is the `IDENT` verb, one write per press; there is no
+boolean IDENT key that a reader must reset (spec 4.2 call 2, in Bill's ruling).
+(d) `XPDRSPECIAL` is a key with one writer, `compute`, so the two heads agree
+and a box adapter replacing X-Plane changes nothing; it carries `XPDRCODE`'s
+old, bad and fail flags, so a stale code is annunciated as neither an
+emergency nor none (spec 4.2 call 3 and 4.4, in Bill's ruling). (e) No code is
+refused for being a special code; the heads annunciate it from `XPDRSPECIAL`.
+The transponder refuses only a code with a digit 8 or 9 or a verb it does not
+have, and logs it; nothing is clamped (spec 4.1, in Bill's ruling). (f) The VFR
+code is the transponder's configuration (the X-Plane adapter's `vfr_code`), not
+a key; a VFR code changed from the glass would be a new key (A1, in Bill's
+ruling). (g) No air/ground key (Bill's ruling, in words). `XPDRMODE` reports
+the box's own air/ground choice; a box that needs a squat input from the
+gateway needs a new key first. (h) `XPDRALT` is never `PALT` standing in: no
+register row and no head puts `PALT` in its place (spec 5.1, passed on
+AER-8341 item 5; the key's meaning as minted under Bill's ruling). (i) The `XPDRCMD`
+grant is closed: fix-gateway `COMMAND_KEYS` names the panel and `tessera`
+(`tools/check_key_writers.py:275` at PR #618 head `6f8bd356`), and a CAN
+control head (XPDR6), a box plugin writing the channel, or any third writer
+needs its own ruling (Elon, AER-8418, 2026-12-18). Every verb but `IDENT` is an
+absolute target, and the transponder acts on every write, not on a change of
+seq. (j) Known residual, accepted with the grant (Elon, AER-8418): two heads
+entering different codes at once both land, in seq order; the transponder
+reports the last, and both heads show that report within the adapter's 2 s
+settle. Two `IDENT`s from two heads are two presses, as `COMCMDn`'s (d).
+
 **AHRS pitch offset (`PITCHSET`)** -- writer recorded 2026-12-10 (AVIONICS on
 AER-7731, applying "Writers by class" above; fix-gateway #448 and #486, pyEfis
 #818). **No FIX key is minted, and its meaning does not change**: `PITCHSET` is
