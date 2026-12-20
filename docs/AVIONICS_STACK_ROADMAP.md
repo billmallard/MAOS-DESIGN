@@ -570,7 +570,7 @@ AFC1's `APDISC`, and changes when `APDISC` clears.
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
-| `APDISCSRC` | `str`, why the latched disconnect happened: `PILOT`, `AUTO`, or `""` when `APDISC` is not set; tol 2000 | the autopilot source, from the same `Adapter` state as `APDISC`: `mavlink` live, `xplane` sim (AFC1's one-source rule) |
+| `APDISCSRC` | `str`, why the latched disconnect happened: `PILOT`, `AUTO`, or `""` when `APDISC` is not set; tol 2000 | the autopilot source, from the same `Adapter` state as `APDISC`: `guidance` or `mavlink` live, one per gateway (`fixgw.autopilot.claim`; register `kind: claimed`, see the guidance block below), `xplane` sim (AFC1's one-source rule) |
 | `APDISC` (changed) | `bool`, the disconnect alert. A `PILOT` alert clears itself after `pilot_disc_s` (5 s). An `AUTO` alert holds until the disconnect switch is pressed again with the autopilot disengaged, or until `APCMD DISC` | unchanged |
 
 **Frozen decisions:** (a) The cause comes from the autopilot source, never from
@@ -599,9 +599,9 @@ one; there are seven state keys.
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
-| `ILCMD` | `str`, one request per write, `"<seq> VERB args"` (the AFC9 form): `ENG`, `DISENG`, `HDG <deg true> <bank>`, `TRK <deg true> <bank>`, `ALT <ft>`, `VS <fpm> <ft>`, `IAS <kt>`; tol 0 | the guidance computer only (`guidance`, SITLAP1). No writer until then (`no_writer` in the register) |
+| `ILCMD` | `str`, one request per write, `"<seq> VERB args"` (the AFC9 form): `ENG`, `DISENG`, `HDG <deg true> <bank>`, `TRK <deg true> <bank>`, `ALT <ft>`, `VS <fpm> <ft>`, `IAS <kt>`; tol 0 | the guidance computer only (`guidance`, SITLAP1, fix-gateway #637), rewritten every 0.5 s with a new seq while engaged |
 | `ILENG` | `bool`, engaged and flying the guidance computer's targets, and only those; tol 1000 | the inner loop only: `mavlink` with `inner_loop: true` live, the stand-in (`tests/standin_inner_loop.py`) in tests |
-| `ILLAT`, `ILVERT` | `str`, the lateral and vertical target the inner loop is flying, in `ILCMD`'s form, or `""`; tol 1000 | the inner loop only |
+| `ILLAT`, `ILVERT` | `str`, the lateral and vertical target the inner loop is flying, in `ILCMD`'s form, or `""`; tol 1000 | the inner loop only. From the MAVLink role, `ILVERT` is ArduPlane's own altitude target read back (`GLOBAL_POSITION_INT.alt` plus `NAV_CONTROLLER_OUTPUT.alt_error`): the request when within 20 ft of the target sent, else `ALT <ft>`, what ArduPlane is flying. Nothing in ArduPlane 4.7.2 echoes the heading, so `ILLAT` is the target sent (read on SITL in SITLAP1) |
 | `ILROLL`, `ILPITCH` | `float` deg, the bank and pitch the inner loop asks its own controller for, in the sense of `ROLL` and `PITCH`; tol 1000 | the inner loop only |
 | `ILCAPS` | `str`, what the inner loop can fly, comma-separated from `HDG,TRK,ALT,VS,IAS`; tol 2000 | the inner loop only |
 | `ILMSG` | `str`, why the inner loop is not flying the guidance computer's targets, or `""`; tol 2000 | the inner loop only |
@@ -631,6 +631,51 @@ Recorded here and not decided: FGC1 also refuses on a motor, ignition or
 starter output (ArduPilot `SERVOn_FUNCTION` 33-40, 67, 69, 82-85, 160-179),
 beyond the throttle the ruling names. The filter's 0.5 ft/s drift rate and
 100 ft miscompare bound are proposals for D5, which is open.
+
+**The guidance computer as an autopilot source (`guidance`)** -- writers
+recorded 2026-12-20 (Elon on AER-8535, YYYY-MM-DD; Bill's D2 on fix-gateway
+#594, 2026-12-18; SITLAP1, AER-8434, fix-gateway #637). **No FIX key is minted
+or changed.** SITLAP1's `guidance` plugin writes keys that already have
+writers. This block records the two register classes that let it, in
+fix-gateway `tools/check_key_writers.py` (`CLAIMED_KEYS`, `CLAIMED_WRITERS`,
+`ECHO`).
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| The 15 autopilot state keys, `fixgw.autopilot.STATE_KEYS`: `APENG`, `FDENG`, `YDENG`, `APLAT`, `APLATARM`, `APVERT`, `APVERTARM`, `APALTCAP`, `APALTREF`, `FDPITCH`, `FDROLL`, `APCAPS`, `APMSG`, `APDISC`, `APDISCSRC` | unchanged (AFC1) | the autopilot source: `guidance` or `mavlink` live, one per gateway (`mavlink` writes neither `APALTREF`, `FDPITCH` nor `FDROLL`); `xplane` sim -- register `kind: claimed` |
+| `VSSEL` | unchanged (class (b) above) | the panel, and `xplane` in the sim, as before; plus `guidance` live, under the echo token `on_request` |
+
+**Frozen decisions:** (a) The 15 state keys are one class, `kind: claimed`.
+Their granted live writers are `guidance` and `mavlink`, and the grant is
+closed, as `COMMAND_KEYS` is: any other writer fails the checker, and a test
+holds the key list equal to `STATE_KEYS`. They are not two writers fighting:
+`fixgw.autopilot.claim` gives the keys to the first autopilot source to open,
+and a second stays off with a log line naming the holder (inner-loop frozen
+decision (b) above; Elon on AER-8535, YYYY-MM-DD). (b) The guidance computer
+writes `VSSEL` only at the pilot's own request: when the autopilot engages, or
+when a press cancels VS or ALT back to the engage default, it sets `VSSEL` to
+the rate it engages at, rounded to 100 fpm (Bill's D2, "AP engages in `VS` at
+the current rate, synced to `VSSEL`", fix-gateway #594, 2026-12-18). It never
+writes `VSSEL` otherwise, so it cannot fight the panel's edits, and the
+register counts `on_request` as following the panel beside the echo rule
+(Elon on AER-8535, YYYY-MM-DD). The class (b) key list is unchanged.
+
+Recorded here and not decided: (1) **Command loss in the inner loop.** While
+engaged the guidance computer rewrites `ILCMD` every 0.5 s (BRF33 section 2,
+2 Hz). An inner loop that is engaged, or asked to engage, and hears no `ILCMD`
+for 2 s disengages itself, with `ILMSG` "Commands stopped" (fix-gateway
+`src/fixgw/inner_loop.py` `COMMAND_LOSS_S`, both implementations). SITLAP1
+built it as the bench's stand-in. BRF33 section 9.5 puts the release on
+command loss in the clutch driver, not the inner loop (Safety and Compliance
+review F3), and no software replaces that layer. The 2 s is not ruled. (2)
+**The first datum offset** (inner-loop frozen decision (d)) is taken only from
+readings that span 2 s and agree within 20 ft. Until then the MAVLink role
+offers no vertical target in `ILCAPS`. SITLAP1 added it after a link's backlog,
+read in one burst, gave a first offset hundreds of feet off. Its 2 s and 20 ft
+are proposals for D5, with the filter's bounds above. (3) `mavlink` writes the
+state keys directly today (AFC7). BRF33 section 8 has `guidance` the only live
+writer again once decision D6 retires that, and `mavlink` would then leave the
+grant. D6 is open.
 
 **COM radio requests (`COMSTDFREQSETn`, `COMCMDn`)** -- writers recorded
 2026-12-05 (AVIONICS on AER-7362, applying "Writers by class" above; fix-gateway
