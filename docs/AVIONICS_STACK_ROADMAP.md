@@ -586,6 +586,52 @@ MAVLink included, not only the stick switch (Bill, card 54aaeb99 on AER-8312,
 2026-12-17). A disconnect the pilot commanded clears itself whichever control
 sent it, and one the pilot did not command latches as `AUTO`.
 
+**Inner-loop interface (`ILCMD`, `ILENG`, `ILLAT`, `ILVERT`, `ILROLL`,
+`ILPITCH`, `ILCAPS`, `ILMSG`)** -- ratified 2026-12-18 (Bill: decision D1,
+"D1 yes", fix-gateway #619, 2026-12-18, restated there 2026-12-19; FGC1
+promoted with its scope the same day, "promote FGC1"; the design is BRF33,
+fix-gateway `doc/flight_guidance.md` sections 3 and 8, fix-gateway #450; built
+by FGC1, AER-8479, fix-gateway #634). Mints eight keys, internal to the
+autopilot: the boundary between the guidance computer's mode logic and the
+inner loop that holds attitude and drives the servos. The ruling's "six `IL*`
+state keys" counts the brief's table rows, where `ILROLL` and `ILPITCH` share
+one; there are seven state keys.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `ILCMD` | `str`, one request per write, `"<seq> VERB args"` (the AFC9 form): `ENG`, `DISENG`, `HDG <deg true> <bank>`, `TRK <deg true> <bank>`, `ALT <ft>`, `VS <fpm> <ft>`, `IAS <kt>`; tol 0 | the guidance computer only (`guidance`, SITLAP1). No writer until then (`no_writer` in the register) |
+| `ILENG` | `bool`, engaged and flying the guidance computer's targets, and only those; tol 1000 | the inner loop only: `mavlink` with `inner_loop: true` live, the stand-in (`tests/standin_inner_loop.py`) in tests |
+| `ILLAT`, `ILVERT` | `str`, the lateral and vertical target the inner loop is flying, in `ILCMD`'s form, or `""`; tol 1000 | the inner loop only |
+| `ILROLL`, `ILPITCH` | `float` deg, the bank and pitch the inner loop asks its own controller for, in the sense of `ROLL` and `PITCH`; tol 1000 | the inner loop only |
+| `ILCAPS` | `str`, what the inner loop can fly, comma-separated from `HDG,TRK,ALT,VS,IAS`; tol 2000 | the inner loop only |
+| `ILMSG` | `str`, why the inner loop is not flying the guidance computer's targets, or `""`; tol 2000 | the inner loop only |
+
+**Frozen decisions:** (a) The boundary is bus keys, not an in-process
+interface, so a later inner loop of our own can be a separate box (Bill, D1,
+fix-gateway #619, 2026-12-18). (b) Each key has one writer: `ILCMD` the
+guidance computer, the state keys the inner loop (D1, "each with one writer",
+2026-12-19). It is enforced at start: the first inner loop to open takes the
+state keys, and a second stays off with a log line naming the holder. The same
+claim gives the `AP*` and `FD*` keys to one autopilot source, and the MAVLink
+plugin in its inner-loop role writes no `AP*` key (FGC1's promoted scope,
+BRF33 section 8). (c) Nothing ArduPilot-specific crosses: no mode name,
+MAVLink command or ArduPilot parameter, and a CI check fails if the guidance
+computer's code names one (FGC1's promoted scope, BRF33 3.2 and 3.5). (d)
+Headings are true and altitudes are indicated on `BARO` at the boundary. An
+inner loop with a datum of its own converts with a filtered offset that steps
+only on a `BARO` change, never a per-send difference (FGC1's promoted scope,
+"including the filtered datum offset"; BRF33 3.1; Safety and Compliance review
+F10). (e) No display reads these keys. The flight director bars read `FDROLL`
+and `FDPITCH`, which the guidance computer writes from `ILROLL` and `ILPITCH`
+while engaged (D1 as recommended, BRF33 3.3 and section 5). (f) The ArduPlane
+implementation refuses to run while the controller has a throttle output: the
+pilot owns the throttle (FGC1's promoted scope; BRF33 3.4 and 4.7).
+
+Recorded here and not decided: FGC1 also refuses on a motor, ignition or
+starter output (ArduPilot `SERVOn_FUNCTION` 33-40, 67, 69, 82-85, 160-179),
+beyond the throttle the ruling names. The filter's 0.5 ft/s drift rate and
+100 ft miscompare bound are proposals for D5, which is open.
+
 **COM radio requests (`COMSTDFREQSETn`, `COMCMDn`)** -- writers recorded
 2026-12-05 (AVIONICS on AER-7362, applying "Writers by class" above; fix-gateway
 #412, pyEfis #752). **No FIX key is minted or changed**: both keys are in
