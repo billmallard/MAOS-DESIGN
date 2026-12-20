@@ -654,7 +654,7 @@ and a second stays off with a log line naming the holder (inner-loop frozen
 decision (b) above; Elon on AER-8535, 2026-12-20). When decision D6 retires
 `mavlink`'s direct writing of the state keys (AFC7), `mavlink` leaves
 `CLAIMED_WRITERS` in the same PR (Elon's standing condition, AER-8535,
-2026-12-20). (b) The guidance computer
+2026-12-20). D6 itself is open. (b) The guidance computer
 writes `VSSEL` only at the pilot's own request, three of them: AP engaging
 (not into LVL), VS pressed while in VS, and ALT pressed while holding ALT, each
 back to the engage default. It sets `VSSEL` to
