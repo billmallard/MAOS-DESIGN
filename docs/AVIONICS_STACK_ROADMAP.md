@@ -633,7 +633,7 @@ beyond the throttle the ruling names. The filter's 0.5 ft/s drift rate and
 100 ft miscompare bound are proposals for D5, which is open.
 
 **The guidance computer as an autopilot source (`guidance`)** -- writers
-recorded 2026-12-20 (Elon on AER-8535, YYYY-MM-DD; Bill's D2 on fix-gateway
+recorded 2026-12-20 (Elon on AER-8535, 2026-12-20; Bill's D2 on fix-gateway
 #594, 2026-12-18; SITLAP1, AER-8434, fix-gateway #637). **No FIX key is minted
 or changed.** SITLAP1's `guidance` plugin writes keys that already have
 writers. This block records the two register classes that let it, in
@@ -651,14 +651,18 @@ closed, as `COMMAND_KEYS` is: any other writer fails the checker, and a test
 holds the key list equal to `STATE_KEYS`. They are not two writers fighting:
 `fixgw.autopilot.claim` gives the keys to the first autopilot source to open,
 and a second stays off with a log line naming the holder (inner-loop frozen
-decision (b) above; Elon on AER-8535, YYYY-MM-DD). (b) The guidance computer
-writes `VSSEL` only at the pilot's own request: when the autopilot engages, or
-when a press cancels VS or ALT back to the engage default, it sets `VSSEL` to
+decision (b) above; Elon on AER-8535, 2026-12-20). When decision D6 retires
+`mavlink`'s direct writing of the state keys (AFC7), `mavlink` leaves
+`CLAIMED_WRITERS` in the same PR (Elon's standing condition, AER-8535,
+2026-12-20). (b) The guidance computer
+writes `VSSEL` only at the pilot's own request, three of them: AP engaging
+(not into LVL), VS pressed while in VS, and ALT pressed while holding ALT, each
+back to the engage default. It sets `VSSEL` to
 the rate it engages at, rounded to 100 fpm (Bill's D2, "AP engages in `VS` at
 the current rate, synced to `VSSEL`", fix-gateway #594, 2026-12-18). It never
 writes `VSSEL` otherwise, so it cannot fight the panel's edits, and the
 register counts `on_request` as following the panel beside the echo rule
-(Elon on AER-8535, YYYY-MM-DD). The class (b) key list is unchanged.
+(Elon on AER-8535, 2026-12-20). The class (b) key list is unchanged.
 
 Recorded here and not decided: (1) **Command loss in the inner loop.** While
 engaged the guidance computer rewrites `ILCMD` every 0.5 s (BRF33 section 2,
@@ -672,10 +676,7 @@ review F3), and no software replaces that layer. The 2 s is not ruled. (2)
 readings that span 2 s and agree within 20 ft. Until then the MAVLink role
 offers no vertical target in `ILCAPS`. SITLAP1 added it after a link's backlog,
 read in one burst, gave a first offset hundreds of feet off. Its 2 s and 20 ft
-are proposals for D5, with the filter's bounds above. (3) `mavlink` writes the
-state keys directly today (AFC7). BRF33 section 8 has `guidance` the only live
-writer again once decision D6 retires that, and `mavlink` would then leave the
-grant. D6 is open.
+are proposals for D5, with the filter's bounds above.
 
 **COM radio requests (`COMSTDFREQSETn`, `COMCMDn`)** -- writers recorded
 2026-12-05 (AVIONICS on AER-7362, applying "Writers by class" above; fix-gateway
