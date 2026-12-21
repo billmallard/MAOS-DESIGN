@@ -655,15 +655,19 @@ decision (b) above; Elon on AER-8535, 2026-12-20). When decision D6 retires
 `mavlink`'s direct writing of the state keys (AFC7), `mavlink` leaves
 `CLAIMED_WRITERS` in the same PR (Elon's standing condition, AER-8535,
 2026-12-20). D6 itself is open. (b) The guidance computer
-writes `VSSEL` only at the pilot's own request, three of them: when the
-autopilot engages in VS (any engage but LVL), VS pressed while in VS, and ALT
-pressed while holding ALT, the last two dropping to the engage default. It sets
-`VSSEL` to
-the rate it engages at, rounded to 100 fpm (Bill's D2, "AP engages in `VS` at
-the current rate, synced to `VSSEL`", fix-gateway #594, 2026-12-18). It never
-writes `VSSEL` otherwise, so it cannot fight the panel's edits, and the
-register counts `on_request` as following the panel beside the echo rule
-(Elon on AER-8535, 2026-12-20). The class (b) key list is unchanged.
+writes `VSSEL` only at the pilot's own request, four of them: when the
+autopilot engages in VS with the flight director off (any engage but LVL);
+`FD` pressed to turn the flight director on with the autopilot off (FGCFD,
+fix-gateway #649); and, with the autopilot or the flight director on, VS
+pressed while in VS and ALT pressed while holding ALT, the last two dropping to
+the engage default. It sets `VSSEL` to the rate it engages at, rounded to 100
+fpm (Bill's D2, "AP engages in `VS` at the current rate, synced to `VSSEL`",
+fix-gateway #594, 2026-12-18; the flight director comes on in the same
+defaults). The autopilot engaging into the flight director's modes keeps the
+flight director's target and writes nothing. It never writes `VSSEL`
+otherwise, so it cannot fight the panel's edits, and the register counts
+`on_request` as following the panel beside the echo rule (Elon on AER-8535,
+2026-12-20; the fourth request, Elon on AER-8632, 2026-12-21). The class (b) key list is unchanged.
 
 Recorded here and not decided: (1) **Command loss in the inner loop.** While
 engaged the guidance computer rewrites `ILCMD` every 0.5 s (BRF33 section 2,
