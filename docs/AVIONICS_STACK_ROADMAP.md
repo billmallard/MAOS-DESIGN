@@ -1191,6 +1191,67 @@ and only sees `MAGVAR` stay good past the model's validity, which is decision
 (a); a newer pyEfis on an older gateway hides the line. No key changes units,
 scale or enumeration.
 
+**Source selection for position, then attitude and air data (`GPSn*`, `POSSRC`, `POSUSED`)**
+-- ruled 2026-12-23 (Bill, in an interactive session: "Go with all seven, write the
+record", accepting the seven recommendations on SRC5, fix-gateway #312, as Claude
+drafted them in that session; first build SRC5a, fix-gateway #313). This is §9 item 3
+for position. Each position source writes its own numbered slot, and one selector
+copies one whole slot into the canonical keys, which then have exactly one writer:
+the `writers by class` rule (a) above, applied to the keys that today have three
+live writers and three sim writers each (`LAT`, `LONG`, `TALT`, `TRACK`: gpsd,
+mavlink, navigator_adapter; demo, fgfs, xplane; `GS` adds stratux).
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `GPSnLAT`, `GPSnLONG`, `GPSnTALT`, `GPSnGS`, `GPSnTRACK` (*n* 1-3) | Slot *n*'s position, MSL height, ground speed and true track, in the units, datum and flags of the canonical key of the same name | The one position plugin whose config names slot *n* (gpsd, mavlink, navigator_adapter, or a sim plugin) -- **one writer per slot, by configuration** |
+| `GPSnFIX_TYPE` and `GPSn` + every other `GPS_*` qualifier a source writes (today `GPS_FIX_TYPE`, `GPS_ACCURACY_HORIZ`, `GPS_ACCURACY_SPEED`, `GPS_SATS_VISIBLE`, `GPS_ELLIPSOID_ALT`) | Slot *n*'s own fix qualifiers | Same plugin as the slot's position |
+| `POSSRC` | `int` 0-3, persisted. 0 = automatic; 1-3 = the pilot or the installation pinned that slot | The panel and the installation's config (a pilot setting) |
+| `POSUSED` | `int` 0-3: the slot actually copied to the canonical keys; 0 = none healthy | `compute`'s position select -- **one writer** |
+| `LAT`, `LONG`, `TALT`, `GS`, `TRACK`, `GPS_*` | Unchanged meaning; now the selected slot's values, flags copied | `compute`'s position select -- **one writer each** |
+
+**Frozen decisions** (the seven, each Bill's ruling of 2026-12-23 on Claude's
+recommendation; wording below that goes past the seven is marked as this record's
+drafting and is the builder's to confirm or bring back):
+(a) **Numbered slots, not per-plugin names.** A plugin's config says which slot it
+writes, so two receivers of the same kind work and swapping hardware renames no key.
+Three position slots. Attitude and air data follow the same pattern when their stage
+comes (`AHRSn*`, `ADCn*`), each with its own record.
+(b) **The group moves together.** One `POSSRC` selects `LAT LONG TALT GS TRACK` and
+every `GPS_*` qualifier as a unit, never key by key, so a fix's position, height,
+speed, track and quality always come from one receiver. A selected slot that lacks a
+key (no height, no accuracy) leaves that canonical key failed; it never borrows
+another slot's value.
+(c) **Automatic from the first build.** `POSSRC` 0 takes the first healthy slot in a
+configured priority order; 1-3 pins a slot, and the pilot's choice always wins over
+automatic. Every change of `POSUSED` is annunciated, and no slot is ever locked out
+(the annunciate-never-restrict rule, AER-6245). *Drafting, for the builder:* a slot
+is healthy when its `LAT` and `LONG` are not old, bad or failed and, where it reports
+one, its fix type is at least 2-D; automatic moves off a slot as soon as it is
+unhealthy and returns to a higher-priority slot only after it has stayed healthy for
+a configured settle time, so a flickering receiver cannot make the selection flap.
+(d) **One path for every installation.** Every position source writes a slot and the
+select is always on; a single-GPS installation has one slot and `POSSRC` 0. No plugin
+writes the canonical keys directly, so `LAT`, `LONG` and `TALT` leave
+`key_writers_baseline.yaml` and the equal-writer-set test from AER-6458 is replaced by
+one that all of the group share the one select (SRC5a's definition of done). The sims
+write a slot through their key maps, so the bench exercises the select.
+(e) **The choice survives a restart.** `POSSRC` is in `state_persist`, beside
+`NAVSRC` and `GPSSRC`.
+(f) **Order and scope.** Position (SRC5a) first, then attitude, then air data. Traffic
+joins as its own axis under the same mechanism (`TFCSRC`, TFCNET2 fix-gateway #658,
+TFCNET4 #659), depending on SRC5a's select, not on the whole epic. `BARO` stays a
+separate question (it is a pilot setting under rule (b) above). `quorum` is not
+touched: it decides command authority, not data selection.
+(g) **The `select` is extended, not replaced.** The compute `select`
+(`compute.py` `selectFunction`), which copies flags and fails on a never-written
+source, is the mechanism; automatic choice and the group copy are additions to it.
+
+Version skew (drafting): a pyEfis that does not know `POSUSED` reads the canonical
+keys as before and sees no change. A gateway from before this record has no select,
+and its plugins write the canonical keys as they do today; a database file without
+the `GPSn` block, read by a new gateway, is a startup error naming the missing keys,
+not a silent single-writer fallback, because (d) leaves no direct path.
+
 ## 10. Open problems & risk register
 
 | Item | Risk | Mitigation / note |
