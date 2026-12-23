@@ -1252,6 +1252,38 @@ and its plugins write the canonical keys as they do today; a database file witho
 the `GPSn` block, read by a new gateway, is a startup error naming the missing keys,
 not a silent single-writer fallback, because (d) leaves no direct path.
 
+**Traffic source kind (`TFCSRC`)** -- ruled 2026-12-22 (Bill, in session, promoting
+TFCNET2, fix-gateway #658, whose Architecture line names this key and the one-writer
+claim; provider ruling TFCNET5 the same day; key proposed in fix-gateway
+`doc/internet_traffic_spike.md` section 8; built in fix-gateway #667, AER-8760;
+`Architecture: pass` on #667 at `b6bbd435`, 2026-12-23). Internet traffic (adsb.fi,
+adsb.lol as the backup) writes the same `TFC` block an ADS-B receiver writes, and
+the glass needs to know which one it is drawing.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `TFCSRC` | `int` 0-2, `tol` 3000: the kind of source writing the `TFC` block. 0 none (never written), 1 ADS-B receiver, 2 internet | Whichever traffic source holds the block, once a second beside `TFCCOUNT`, through the shared `TrafficWriter` (`plugins/stratux/traffic.py`): `stratux` and the `demo` sim write 1, `tfcnet` 2 -- **one writer per installation, by a load-time claim** |
+
+**Frozen decisions:** (a) One traffic writer per installation (pyEfis
+`docs/fix_dynamic_list_spec.md` 2.9; #658's Architecture line). Each traffic plugin
+claims the block when it starts. A plugin whose claim is refused leaves its traffic
+off and logs which source holds the block. Live choice between a receiver and the
+internet is TFCNET4 (fix-gateway #659) under the source-selection record above,
+decision (f). (b) `TFCSRC` says what is drawn, never what the pilot chose. Whatever
+writes the block writes it: the source today, the select under TFCNET4. The panel
+never writes it. Elsewhere a `*SRC` key is a choice (`GPSSRC`, `NAVSRC`, `POSSRC`).
+So if TFCNET4 needs a pilot's choice for traffic, it gets a key of its own, and
+`TFCSRC` keeps this meaning (#658's Architecture line; TFCNET4's scope: "`TFCSRC`
+naming what is drawn"). (c) An absent, old or 0 `TFCSRC` reads as a receiver.
+That way a pyEfis or a gateway from before this record behaves as it always has.
+How 2 is labelled on the glass is TFCNET3's (pyEfis), a look decision for Bill, and
+is not frozen here. (d) Internet traffic raises no alert. `TFCkALRT` is 0, because
+the writer has no threat logic (P3a, AER-4579) and readsb's `alert` is the Mode S
+alert bit. (e) Additive only. No existing `TFC` key changes meaning, so there is no
+version-skew question. The one release note: an older pyEfis draws internet traffic
+with no label, which is why `tfcnet` ships off (TFCNET5) until TFCNET3 is on the
+same tier.
+
 ## 10. Open problems & risk register
 
 | Item | Risk | Mitigation / note |
