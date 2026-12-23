@@ -1255,8 +1255,9 @@ not a silent single-writer fallback, because (d) leaves no direct path.
 **Traffic source kind (`TFCSRC`)** -- ruled 2026-12-22 (Bill, in session, promoting
 TFCNET2, fix-gateway #658, whose Architecture line names this key and the one-writer
 claim; provider ruling TFCNET5 the same day; key proposed in fix-gateway
-`doc/internet_traffic_spike.md` section 8; built in fix-gateway #667, AER-8760;
-`Architecture: pass` on #667 at `b6bbd435`, 2026-12-23). Internet traffic (adsb.fi,
+`doc/internet_traffic_spike.md` section 8; built in fix-gateway #673, AER-8760,
+rebuilt from #667, whose `Architecture: pass` at `b6bbd435` covers the identical
+production code; carried to #673 at `05eda41e`, 2026-12-23). Internet traffic (adsb.fi,
 adsb.lol as the backup) writes the same `TFC` block an ADS-B receiver writes, and
 the glass needs to know which one it is drawing.
 
