@@ -570,7 +570,7 @@ AFC1's `APDISC`, and changes when `APDISC` clears.
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
-| `APDISCSRC` | `str`, why the latched disconnect happened: `PILOT`, `AUTO`, or `""` when `APDISC` is not set; tol 2000 | the autopilot source, from the same `Adapter` state as `APDISC`: `guidance` or `mavlink` live, one per gateway (`fixgw.autopilot.claim`; register `kind: claimed`, see the guidance block below), `xplane` sim (AFC1's one-source rule) |
+| `APDISCSRC` | `str`, why the latched disconnect happened: `PILOT`, `AUTO`, or `""` when `APDISC` is not set; tol 2000 | the autopilot source, from the same `Adapter` state as `APDISC`: `guidance` live (`mavlink` left with AFC7, FGCSRC, D6; `fixgw.autopilot.claim`; register `kind: claimed`, see the guidance block below), `xplane` sim (AFC1's one-source rule) |
 | `APDISC` (changed) | `bool`, the disconnect alert. A `PILOT` alert clears itself after `pilot_disc_s` (5 s). An `AUTO` alert holds until the disconnect switch is pressed again with the autopilot disengaged, or until `APCMD DISC` | unchanged |
 
 **Frozen decisions:** (a) The cause comes from the autopilot source, never from
@@ -642,19 +642,22 @@ fix-gateway `tools/check_key_writers.py` (`CLAIMED_KEYS`, `CLAIMED_WRITERS`,
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
-| The 15 autopilot state keys, `fixgw.autopilot.STATE_KEYS`: `APENG`, `FDENG`, `YDENG`, `APLAT`, `APLATARM`, `APVERT`, `APVERTARM`, `APALTCAP`, `APALTREF`, `FDPITCH`, `FDROLL`, `APCAPS`, `APMSG`, `APDISC`, `APDISCSRC` | unchanged (AFC1) | the autopilot source: `guidance` or `mavlink` live, one per gateway (`mavlink` writes neither `APALTREF`, `FDPITCH` nor `FDROLL`); `xplane` sim -- register `kind: claimed` |
+| The 15 autopilot state keys, `fixgw.autopilot.STATE_KEYS`: `APENG`, `FDENG`, `YDENG`, `APLAT`, `APLATARM`, `APVERT`, `APVERTARM`, `APALTCAP`, `APALTREF`, `FDPITCH`, `FDROLL`, `APCAPS`, `APMSG`, `APDISC`, `APDISCSRC` | unchanged (AFC1) | the autopilot source: `guidance` live (`mavlink` left with AFC7, FGCSRC, D6); `xplane` sim -- register `kind: claimed` |
 | `VSSEL` | unchanged (class (b) above) | the panel, and `xplane` in the sim, as before; plus `guidance` live, under the echo token `on_request` |
 
 **Frozen decisions:** (a) The 15 state keys are one class, `kind: claimed`.
-Their granted live writers are `guidance` and `mavlink`, and the grant is
+Their granted live writer is `guidance`, and the grant is
 closed, as `COMMAND_KEYS` is: any other writer fails the checker, and a test
 holds the key list equal to `STATE_KEYS`. They are not two writers fighting:
 `fixgw.autopilot.claim` gives the keys to the first autopilot source to open,
 and a second stays off with a log line naming the holder (inner-loop frozen
-decision (b) above; Elon on AER-8535, 2026-12-20). When decision D6 retires
-`mavlink`'s direct writing of the state keys (AFC7), `mavlink` leaves
-`CLAIMED_WRITERS` in the same PR (Elon's standing condition, AER-8535,
-2026-12-20). D6 itself is open. (b) The guidance computer
+decision (b) above; Elon on AER-8535, 2026-12-20). D6 (Bill, 2026-12-19,
+fix-gateway #625 and packet AER-8468) retired `mavlink`'s direct writing of
+the state keys (AFC7): one live writer, and ArduPlane's own modes reach the
+pilot through the guidance computer as foreign modes. `mavlink` left
+`CLAIMED_WRITERS` in the same PR, fix-gateway #672 (FGCSRC), as Elon's
+standing condition required (AER-8535, 2026-12-20). The class stays, with one
+grantee: the claim still keeps `guidance` and X-Plane's adapter apart. (b) The guidance computer
 writes `VSSEL` only at the pilot's own request, four of them: when the
 autopilot engages in VS with the flight director off (any engage but LVL);
 `FD` pressed to turn the flight director on with the autopilot off (FGCFD,
@@ -809,7 +812,7 @@ which it sends as 274 b0-b4, b6, b7, 308 and 1238. `not_on_can`: canfix only
 reads the keys and sends the fresh ones on 1236-1239. canfix and the X-Plane
 adapter are alternative installations of one transponder, as every `sim`
 writer is the alternative to its key's live writer (`YDENG`, `writers:
-[mavlink]`, `sim: [xplane]`); the register counts `sim` outside the live
+[guidance]`, `sim: [xplane]`); the register counts `sim` outside the live
 writers (`tools/check_key_writers.py:1391` on `dev` `ba8dac79`), so class (a) holds with no
 `select`. Configuration, not a selector, keeps them apart: a gateway set to
 both writes from both, and the database logs the second-writer warning naming
