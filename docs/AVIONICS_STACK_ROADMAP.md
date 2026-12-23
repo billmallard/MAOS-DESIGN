@@ -891,6 +891,40 @@ may later set it for hold and PI turns. How the annunciation looks is Bill's
 direction" in `makerplane/briefs/flight_plan_plan.md` section 3.3.1
 (maos-workspace).
 
+**Vertical guidance outputs (`FPLAPRLVL`, `FPLVMODE`, `FPLVDEV`, `FPLVDEVFS`,
+`FPLVDEVV`, `FPLVFLGC`, `FPLGSI`, `FPLGSV`)** -- ratified 2026-12-23 (Bill;
+card `ca0ca127` on AER-8753, VNAV2a; fix-gateway `doc/vertical_guidance_keys.md`,
+fix-gateway#665; split of VNAV2, fix-gateway#276). The flight plan engine's vertical half: the approach service
+level, and one vertical deviation that the approach glidepath and pyEfis#470's
+en-route descent path share. Every key has one writer, the `flightplan` engine. None
+is on fix-gateway `dev` yet: VNAV2b mints them in `database/flightplan.yaml`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FPLAPRLVL` | `str`, `LPV`/`LP+V`/`LP`/`LNAV/VNAV`/`LNAV+V`/`LNAV`/`""`: approach service level. Best available while armed; latched at activation and held until the missed approach or a reload | flight plan engine -- **one writer** |
+| `FPLVMODE` | `str`, `GP`/`VPATH`/`""`: the path the deviation measures from | flight plan engine |
+| `FPLVDEV` | `float`, ft, positive = above the path | flight plan engine |
+| `FPLVDEVFS` | `float`, ft: full-scale deviation | flight plan engine; on `GP`, angular +-0.25 x GPA about the GPIP, clamped 492 ft outer, 49 ft (LPV) or 148 ft inner |
+| `FPLVDEVV` | `float` 0/1: deviation valid | flight plan engine |
+| `FPLVFLGC` | `int` 0-6: vertical flag cause, 0 = no flag (1 no 3-D fix, 2 lateral integrity lost, 3 no VPL, 4 VPL over VAL, 5 altitude input lost, 6 other) | flight plan engine |
+| `FPLGSI` / `FPLGSV` | `float`: `-FPLVDEV/FPLVDEVFS` clamped, positive = below, and `FPLVDEVV`, while `FPLVMODE` = `GP`; 0 otherwise | flight plan engine; the internal-plan slot of the `GPSGSI`/`GPSGSV` `GPSSRC` selects |
+
+**Frozen decisions:** (a) Hold and flag (Bill, 2026-12-15, AER-7987; AIM
+1-1-18.d.2 NOTE): the level is chosen at activation and held; lost integrity
+sets `FPLVFLGC` and clears `FPLVDEVV`, and the level never changes on its own.
+(b) Approved and advisory are separate values (`LNAV+V`, `LP+V`; AC 20-138D
+Change 2 para 4-3c), never one "glidepath valid" bit. (c) "No vertical
+guidance" is `FPLVMODE` `""` or `FPLVDEVV` 0 with `FPLVFLGC` 0; "vertical flag"
+is `FPLVFLGC` non-zero. The display reads which; it derives neither. (d) `GSI`,
+`GSV`, `EXTGSI` and `EXTGSV` keep their meaning; only the internal-plan slot of
+the `GPSGSI`/`GPSGSV` selects changes, from 0 to `FPLGSI`/`FPLGSV`. `VPATH`
+never reaches `GSI`. (e) Every `GP` level is flown on geometric altitude, never
+barometric, so no temperature limit applies to it; a baro-VNAV path would be a
+new `FPLVMODE` value. (f) The full-scale clamps are taken from Garmin's
+description of DO-229 behaviour, accepted by Bill as an assumption. (g) An
+**absent** key (an older gateway) leaves the glass as before VNAV2: no internal
+glidepath and an LNAV annunciation. (h) Additive only.
+
 **Coded procedure idents (`FPLSfPID`, `FPLSfTRN`, `FPLSfRWY`)** -- ruled
 2026-12-11 (Bill, in session: decision 3 of `xplane_fpl_sync.md` section 10,
 "procedure idents on the bus, not en-route only"; FPLX7 promoted by Bill,
