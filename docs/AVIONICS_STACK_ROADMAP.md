@@ -1285,6 +1285,73 @@ version-skew question. The one release note: an older pyEfis draws internet traf
 with no label, which is why `tfcnet` ships off (TFCNET5) until TFCNET3 is on the
 same tier.
 
+**Traffic source slots (`TFSn_*`, `TFCSEL`, `TFCUSED`)** -- ruled 2026-12-22 and
+2026-12-23 (Bill, in session, promoting TFCNET4, fix-gateway #659: "let's go ahead
+and move forward with all ... of these"; the source-selection record above,
+decision (f): traffic joins as its own axis under the same mechanism; built in
+fix-gateway #689, AER-8848). It replaces the one traffic writer by configuration
+(the "Traffic source kind" record, decision (a)) with automatic fallback: a pilot
+with an ADS-B receiver and internet traffic sees the receiver's traffic while the
+receiver is live and the internet's while it is not. The model is the one the
+TFCNET1 brief recommended for this step (fix-gateway `doc/internet_traffic_spike.md`
+section 6: "Both writers run into separate blocks and a selector publishes one").
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `TFSn_kTGT` ... `TFSn_kEMRG`, `TFSn_COUNT`, `TFSn_DROP`, `TFSn_SRC` (*n* 1-2) | Slot *n*'s whole copy of the `TFC` block: the `TFC` key with `TFC` dropped and `TFS<n>_` in front, in that key's type, range and tol | The one traffic source whose config names slot *n* (`traffic_slot`: `stratux` 1, `demo` 1, `tfcnet` 2 by default) -- **one writer per slot, by configuration**, the grant of TFCREG1 (`stratux`, `tfcnet`; `demo` the sim writer) carried to the slots |
+| `TFCSEL` | `int` 0-2, `tol` 0. 0 = automatic; 1-2 = the installation or the pilot pinned that slot | The installation's config; no panel writes it yet |
+| `TFCUSED` | `int` 0-2, `tol` 0: the slot copied into the `TFC` block; 0 = none chosen yet | `compute`'s traffic select -- **one writer** |
+| `TFC` block (`TFCkTGT` ... `TFCCOUNT`, `TFCDROP`, `TFCSRC`) | Unchanged meaning; now the selected slot's values, flags copied. `TFCSRC` still says what is drawn, now because it is copied from the slot in use | `compute`'s traffic select -- **one writer each** |
+
+**Frozen decisions** (each applies the source-selection record above to traffic;
+wording that goes past that record is marked as this record's drafting and is the
+builder's to confirm or bring back):
+(a) **Two numbered slots, each a whole block.** As position's (a): a config names
+the slot, so two receivers of the same kind work. Two, not three: a receiver and
+the internet. A third is an additive database change. The slots are 2 x 579 keys
+beside the block's 579.
+(b) **The block moves together, and is never merged.** One `TFCSEL` selects every
+`TFC` key as a unit, as position's (b). Sources are never merged or
+de-duplicated (TFCNET1 brief section 6). *Drafting:* on a change of slot every
+`TFCkTGT` is written -1 (empty) first, then the copy runs each target's fields
+before its `TFCkTGT` and the block counters last, so no target pairs one source's
+identity with the other's fields (pyEfis `docs/fix_dynamic_list_spec.md` 2.6, the
+slot commit rule). This is a new `empty` option on the group select.
+(c) **Automatic from the first build; the pin wins.** As position's (c).
+*Drafting:* a slot is live while its `TFSn_COUNT` is written and not old, bad or
+failed, which the shared `TrafficWriter` already says (failed past the GDL90
+Heartbeat timeout or the internet's missed polls, spec 4.7; old 3 s after a source
+stops writing). Priority receiver (1) then internet (2); back to a better slot only
+after 10 s live. A live receiver with no targets in range stays drawn: an empty sky
+from a working receiver is a true picture. Bill's TFCNET4 "Why" reads "the receiver
+when it has traffic and the internet when it does not"; this record reads "has
+traffic" as "is live". Switching on an empty receiver would draw the internet's
+copy of aircraft a working receiver does not hear, and flap as targets come and go.
+(d) **One path for every installation.** Every traffic source writes a slot and the
+select is always on; a one-source installation has one live slot. No plugin writes
+the `TFC` block directly. This supersedes the "Traffic source kind" record's
+decision (a) on who writes the block: the load-time claim is now per slot, with
+the same grant. Its decisions (b) to (e) stand.
+(e) *Drafting:* **`TFCSEL` is not persisted** and no panel writes it. Position's (e)
+persists `POSSRC` because the pilot has a control for it; traffic has none yet.
+The panel control and `state_persist` come together, if Bill wants one.
+(f) *Drafting:* **The label is the annunciation.** The glass's `TFC (NET)` legend
+(TFCNET3, pyEfis #978) follows `TFCSRC`, so a change of source changes what the
+pilot reads. There is no CAS line for `TFCUSED`, unlike position's `POSCHG`
+(position's (c)). Adding one is one `changed: TFCUSED` entry in `cas.yaml`, a look
+decision for Bill.
+(g) **The `select` is extended, not replaced.** As position's (g): the same group
+select, with two additions, a group row named by a database variable (`TFCkTGT:
+[TFS1_kTGT, TFS2_kTGT]`, expanded as the database expands keys) and `empty`.
+
+Version skew (drafting): readers of the `TFC` block see no change in meaning,
+units or enumeration. An older pyEfis reads the block as before and, with internet
+traffic drawn, shows no label (the "Traffic source kind" record's (e)). A gateway
+from before this record has no slots, and its one claimed source writes the block
+directly. A database without the slot keys, read by a new gateway, is a startup
+error naming them, from compute and from each traffic source, not a silent fallback,
+because (d) leaves no direct path.
+
 ## 10. Open problems & risk register
 
 | Item | Risk | Mitigation / note |
