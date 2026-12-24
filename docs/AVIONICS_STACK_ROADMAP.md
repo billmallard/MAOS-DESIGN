@@ -749,6 +749,57 @@ stays a proposal. (3) The monitors run in the gateway they watch, a common
 cause the FHA records as row AP-1 (fix-gateway #650). The FHA rows AP-1 to
 AP-12 land in pyEfis `docs/safety/fha_avionics_stack.md` (pyEfis #954).
 
+**Autopilot speed protection (`APSPD`)** -- ratified 2026-12-23 (Bill: card
+09d410a4 on AER-8762, "Build it as proposed, k 1.3 shared", 2026-12-23; the
+design is fix-gateway `doc/flight_guidance.md` section 9.7; built by FGCSPD,
+AER-8762, fix-gateway #674, merged as `257ba4b6`). Mints one key: the guidance computer's
+speed-protection verdict, which CAS raises its three lines from. The backlog
+row's Architecture line said "no new FIX key". CAS compares one key to a
+literal, so its three lines need one verdict key, as FGCMON's `APMISTRK`; the
+card's detail names it ("One new key, against the item's 'no new FIX key'").
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `APSPD` | `int` (0..3): 0 inside the limits, or the protection off; 1 within 5 kt of the minimum speed, or holding it (`AP MIN SPEED`); 2 the same at the maximum (`AP MAX SPEED`); 3 the airspeed is not trusted and the protection does nothing (`AP SPD MISCOMPARE`); tol 2000 | the guidance computer only (`guidance`); CAS raises the three cautions from it, at 1, 2 and 3 |
+
+**Frozen decisions:** (a) The limits are the card's. The minimum speed is
+k x Vs x sqrt(n), n = 1/cos(bank), with one k shared with NAV's bank gate, 1.3
+(NAV's default was 1.4), on the Vs that gate uses: the larger of the stated
+stall speed and the profile's `IAS` aux `Vs` and `Vs0`. The maximum is `IAS`
+aux `Vne` less 10 kt. The caution shows within 5 kt of either (Bill, card
+09d410a4, 2026-12-23). (b) Under-speed holds the limit by lowering the
+vertical speed, as far as a descent, in VS, the capture, ALT and LVL, and
+resumes the mode as the speed allows. Over-speed limits a descent's rate, at
+most to level, in VS, the capture and LVL's descent arrest; ALT and LVL
+holding get the caution only. The protection is off, and says so on `APMSG` at
+engage, with no stated stall speed or a profile `Vs0` above `Vs` (the minimum),
+or no `Vne` (the maximum). When IAS becomes a mode, `IASSEL` is held inside the
+same limits (card 09d410a4). (c) The cross-check: `TAS` against the ground
+vector less a reference wind that follows `WINDSPD`/`WINDDIR` at most
+0.1 kt/s, and, where fitted (aux `0g` and `Stall` set), the airspeed `AOA`
+implies, within 15%. The protection acts only when every available source says
+the speed is at the limit. More than 15 kt (or 15%) apart for 2 s is the
+miscompare, and 10 s agreeing clears it. No second source is `APSPD` 3,
+"Speed protection off: no cross-check" (card 09d410a4). (d) All three lines are
+cautions, held 5 s, supplementary to the independent stall warning (FHA A3),
+never a lockout; nothing disengages (card 09d410a4). (e) One key, one writer:
+`APSPD`, written by the guidance computer only; the thresholds stay there, and
+CAS raises its lines from the verdict, as FGCMON's (the card's "One new key";
+fix-gateway `src/fixgw/database/writers.yaml`, checked by
+`tools/check_key_writers.py`, with guidance reader cells on `AOA`, `GS`,
+`TAS`, `IAS`, `WINDSPD` and `WINDDIR`).
+
+Recorded here and not decided: (1) `APSPD` is written only while the autopilot
+or flight director is on, and is 0 otherwise; its tol is 2000 ms, as FGCMON's
+verdicts. Both are the build's (fix-gateway #674), not the card's. (2) Not
+caught, as the card says: a pitot already wrong before the reference wind was
+learned. `AOA`, where fitted, does not share that blind spot. (3) The shared
+stall speed and k are now named `stall_vs_kias` and `stall_k` in the guidance
+plugin's configuration, with the old `nav_floor_vs_kias` and `nav_floor_k`
+still read (fix-gateway #674). They are configuration, not FIX keys. (4) The
+FHA row AP-7 update, naming ALT and LVL hold and #674, lands in pyEfis
+`docs/safety/fha_avionics_stack.md` (AVIONICS, after the merge).
+
 **COM radio requests (`COMSTDFREQSETn`, `COMCMDn`)** -- writers recorded
 2026-12-05 (AVIONICS on AER-7362, applying "Writers by class" above; fix-gateway
 #412, pyEfis #752). **No FIX key is minted or changed**: both keys are in
