@@ -109,6 +109,10 @@ for tx, top, lab, dashed in ((4.5, 6.9, "C3 5", False), (8.3, 6.9, "C6 5", True)
 # Power tee on the trunk
 ax.plot([9.6], [TY], marker="s", ms=6, color=PWR, zorder=4)
 cable([9.6, 9.6, 10.3], [TY, 7.75, 7.75], PWR, "CP trunk\npower 2 (h2)", 9.62, 6.75, lw=1.6, ha="left")
+# Split-V+ tee ahead of C5, puck power from the ESS bus (two-lane)
+ax.plot([12.35], [TY], marker="D", ms=7, color=PWR, zorder=4)
+cable([12.35, 12.35, 12.7], [TY, 7.55, 7.55], PWR, None, dashed=True, lw=1.6)
+ax.text(12.45, 6.95, "PM ESS 2 (h2)\nsplit-V+ tee", fontsize=7.2, color=PWR, ha="left")
 # Remote knob drop
 ax.plot([11.2], [TY], marker="s", ms=6, color=CAN, zorder=4)
 cable([11.2, 11.2], [TY, 6.5], CAN, lw=1.8, dashed=True)
@@ -135,7 +139,7 @@ handles = [
     Line2D([], [], color=ETH, lw=2.2, label="Ethernet (M12 X-coded, 8 conductors)"),
     Line2D([], [], color=CAN, lw=2.2, label="CAN-FIX trunk / drop (M12 A-coded, 5: V+ V- H L shield)"),
     Line2D([], [], color=DCAN, lw=2.2, label="Autopilot servo bus, DroneCAN, own bus (M12 A-coded 5)"),
-    Line2D([], [], color=PWR, lw=1.6, label="Power feed (M12 A-coded 4, flying leads at breaker)"),
+    Line2D([], [], color=PWR, lw=1.6, label="Power feed (M12 T-coded, 2; flying leads at breaker)"),
     Line2D([], [], color=RF, lw=1.6, label="GPS coax"),
     Line2D([], [], color=AIR, lw=1.6, ls=":", label="Pitot / static / AOA tubing"),
     Line2D([], [], color="black", marker="s", ls="none", label="120 Ohm terminator (harness part)"),
