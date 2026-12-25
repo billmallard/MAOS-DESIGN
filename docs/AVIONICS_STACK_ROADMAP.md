@@ -472,9 +472,9 @@ rules and alternate (the flight plan engine) and the map toggle (the panel).
 | `FUELRNGD<r>` | Ring centre, distance from the airplane, nm (the drift over the endurance of the wind held with the basis) | `fuel` plugin. All three `fail` with no wind, no `MAGVAR`, no basis, or (r = 2) a reserve UNSET or no fuel above it; r = 1 also fails whenever r = 2 does (the total ring is never drawn alone); `bad` while the wind is `bad` |
 | `FPLRULES` | Flight rules, `int`: 0 unset, 1 VFR, 2 IFR | flight plan engine, set by `FPLCMD RULES VFR\|IFR` |
 | `FPLALTN` | Alternate airport ident, `str`, empty for none | flight plan engine, set by `FPLCMD ALTN <ident> <lat> <lon>`, removed by a bare `FPLCMD ALTN`: the engine has no navdata, so the panel resolves the ident and sends the position, as a direct-to does (`DTOID`/`DTOLAT`/`DTOLON`) |
-| `FPLALTNLAT`, `FPLALTNLON` | The alternate's position, deg, as sent | flight plan engine; persisted with the plan |
-| `FPLALTNDIS` | Distance destination to alternate, nm, great circle, from the destination slot to `FPLALTNLAT/LON` | flight plan engine; `fail` with no alternate |
-| `FPLDESTIDX` | Slot index of the destination in the active plan (the slot `FPLDESTDIS` measures to), so its position and ident are `FPLfLAT/LON/ID` of that slot | flight plan engine, beside `FPLDESTDIS` (FUELC5); `fail` with no plan, an off-route direct-to, a vector leg, or while the missed is flown |
+| `FPLALTNLAT`, `FPLALTNLON` | The alternate's position, deg, as sent | flight plan engine; persisted with the plan; `fail` with no alternate |
+| `FPLALTNDIS` | Distance destination to alternate, nm, great circle, from the destination slot to `FPLALTNLAT/LON` | flight plan engine; `fail` with no alternate or no destination slot (`FPLDESTIDX` failed) |
+| `FPLDESTIDX` | Slot index of the destination in the plan, loaded or active (the slot `FPLDESTDIS` measures to), so its position and ident are `FPLfLAT/LON/ID` of that slot | flight plan engine, beside `FPLDESTDIS` (FUELC5); `fail` with no plan, an off-route direct-to, a vector leg, or while the missed is flown |
 | `MAPFUEL` | Map layer toggle for the fuel rings | the panel, under the map-layer-toggle block |
 
 **Frozen decisions** (Bill's ratification of D1-D10 on AER-8789, card
