@@ -1273,6 +1273,64 @@ in the updater's `status.json`, a file contract between makerplane-data and
 pyEfis (card: "pyefis-data would add an updater block (version, build) to
 status.json").
 
+**Display computer health (`DSPTEMPx`, `DSPFANx`, `DSPSLOWx`, `DSPFANFx`, `DSPHOTx`)**
+-- promoted 2026-12-25 (Bill, in session, on BACKLOG BOX3, fix-gateway#707: "A
+fan outage should be a CAS message if we can detect it."; epic pyEfis#1009, the
+display box; built in fix-gateway#739, AER-8974, `src/fixgw/plugins/host_health/`
+and `database/host_health.yaml`; levels reviewed by Safety and Compliance,
+AER-9001). The levels and the wording of the two CAS lines are Bill's, on card
+33bfdb40 on AER-8974; decision (d) states them as proposed until that card is
+answered.
+
+One set per display computer, *x* in `variables.yaml` (2 shipped: one box for day
+VFR, two for hard IFR). Each display computer's own gateway runs the
+`host_health` plugin with `box: x` and writes only its own set, every 2 s; `tol`
+10000. The shipped preferences enable it with `box: 1`, so the second display
+computer's gateway sets `box: 2`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `DSPTEMPx` | `float` degC: processor temperature, from the processor's thermal zone (`x86_pkg_temp`, `cpu-thermal`), never the board's (`acpitz`) | The `host_health` plugin on display computer *x* -- **one writer** |
+| `DSPFANx` | `int` RPM: fan speed (hwmon `fan1_input`) | Same |
+| `DSPSLOWx` | `bool`: the processor is slowing itself for heat now. Intel: the `thermal_throttle` counters rose since the last pass. Raspberry Pi: `get_throttled` bit 3 (soft temperature limit), or bits 1-2 without under-voltage (bit 0) | Same |
+| `DSPFANFx` | `bool`: the fan should be turning and has been below `fan_min_rpm` (100) for `fan_delay` (30 s). "Should" is the kernel's drive on the fan (`pwm1` > 0), else `fan_on_temp`, else the processor zone's first active trip point | Same |
+| `DSPHOTx` | `bool`: within `hot_margin` (5 degC) of the temperature where the processor slows itself, or slowing already; clears 3 degC lower. The point is read from the computer (Intel coretemp `temp1_max`; 80 degC on a Raspberry Pi, the firmware's ARM throttle onset), or set by `slow_limit` | Same |
+
+None is persisted. Reader: CAS, `DSPFANFx` and `DSPHOTx` only.
+
+**Frozen decisions:** (a) A computer that cannot report a value writes the key
+with its fail flag, never a good value (#707 scope: "A computer that cannot
+report one of them says so; it never shows a good value"). Neither bench
+computer has a fan speed sensor today (AER-8974 bench read-back). (b) The two
+verdicts, `DSPFANFx` and `DSPHOTx`, are computed in the gateway beside the
+sensors (section 9, governing rule; #707 Architecture line: "the display
+computes nothing"). CAS raises its lines from them by catalogue `value:`
+conditions, which hold only on a valid key, so a missing sensor raises nothing.
+No display reconstructs them. (c) A fan off because the box is cool is not
+commanded and is below its trip point, so it never raises `DSPFANFx`; the delay
+covers spin-up and the kernel's hysteresis (#707 scope: "A delay, so a fan that
+is off because the box is cool does not alarm"). (d) CAS lines, as proposed
+(#707 scope; Safety and Compliance agreed the levels, AER-9001; Bill rules on
+card 33bfdb40): `DISPLAY FAN`, advisory, detail `DISPLAY COMPUTER x`, on
+`DSPFANFx`; `DISPLAY HOT`, caution, same detail, on `DSPHOTx`, held 10 s after
+it clears. (e) Each gateway writes only its own computer's set. The other
+display computer's set reaches it only if relayed, which this record does not
+add (#707 scope names keys "for each display computer", not a relay). (f) The
+plugin reads and never controls the fan (#707 scope: "Out: controlling the
+fan"). (g) Additive only: no existing key changes meaning.
+
+Why a new block and not an existing key: the gateway's only host keys today are
+the UPS hats' battery and power-fail keys (`BAT_*`, `POWER_FAIL`). Nothing
+carries a temperature, fan or slow-down for the computer the gateway runs on,
+and none of those keys is per display computer.
+
+Version skew: additive, so any release order is safe. An older pyEfis reads
+none of these keys; CAS raises the lines in the gateway, so a display of any
+age shows them. An install whose edited `variables.yaml` lacks *x* (the gateway
+does not replace an edited file) logs `Variable x not set` for each key, the
+plugin fails to load and is logged, and CAS refuses the two entries by name;
+the gateway starts and nothing else changes.
+
 **X-Plane's plan back to the glass (the `XFPL` block, `XFACK`, `XFAMSG`; `XFILL` 2)**
 -- ruled 2026-12-11 (Bill promoted FPLX6, fix-gateway #282, "yes, do all three":
 issue comment 7623838470, with the scope in the issue body; maos-workspace
