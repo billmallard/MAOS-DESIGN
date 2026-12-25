@@ -693,6 +693,62 @@ offers no vertical target in `ILCAPS`. SITLAP1 added it after a link's backlog,
 read in one burst, gave a first offset hundreds of feet off. Its 2 s and 20 ft
 are proposals for D5, with the filter's bounds above.
 
+**Autopilot monitors (`ILAROLL`, `ILAPITCH`, `ILDATUM`, `APMISTRK`, `APMISCMP`,
+`APLIMIT`, `APHBEAT`)** -- ratified 2026-12-22 (Bill: decision D5, card
+94d4ff50 on AER-8623, "Build it as proposed", 2026-12-22; the NAV capture rule,
+card 80298c8e on AER-8623, 2026-12-22; the design is BRF33, fix-gateway
+`doc/flight_guidance.md` sections 3.1, 7.2, 7.3, 9.5 and 9.6; built by FGCMON,
+AER-8623, fix-gateway #650, merged as `dc4f52d9`). Mints seven keys: the inner
+loop's own estimates, which the guidance computer compares with the EFIS's, and
+the guidance computer's verdicts, which CAS raises its lines from. The card's
+prompt says "six new keys"; its key table lists seven, with `ILAROLL` and
+`ILAPITCH` on one row.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `ILAROLL`, `ILAPITCH` | `float` deg (-180..180, -90..90), the inner loop's own attitude estimate (ArduPlane `ATTITUDE`), for the miscompare; tol 1000 | the inner loop only (`mavlink` with `inner_loop: true`) |
+| `ILDATUM` | `float` ft (0..100000), the filtered datum offset's drift since its last step, or the last reading's distance from it, the larger (fix-gateway `doc/flight_guidance.md` 3.1); 0 for an inner loop that holds altitude on the pilot's own datum; a difference, not a height; tol 1000 | the inner loop only (`mavlink`) |
+| `APMISTRK` | `bool`, `AP MISTRACK`: the response check (7.2) found the airplane not flying a target, a target not echoed, FGCFD's command comparison apart, or the monitor lost an input; tol 2000 | the guidance computer only (`guidance`); CAS raises the caution from it |
+| `APMISCMP` | `bool`, `AP MISCOMPARE`: the inner loop's own attitude or datum disagrees with the EFIS's; tol 2000 | `guidance` only; CAS raises the warning from it |
+| `APLIMIT` | `bool`, `AP LIMIT`: the envelope monitor disengaged the autopilot, held until the disconnect is acknowledged; tol 2000 | `guidance` only; CAS raises the warning from it |
+| `APHBEAT` | `int` (0..2147483647), bumped by each 10 Hz cycle that ran all three monitors; stops on `AP LIMIT`; tol 1000 | `guidance` only. FGCDISC's clutch driver watches it, or a line driven from it |
+
+**Frozen decisions:** (a) The numbers and levels are the brief's, as the D5
+card's table gives them: `AP MISTRACK` a caution that only annunciates and
+never disengages; `AP MISCOMPARE` a warning, "HANDS ON", at 5 deg between the
+inner loop's attitude and `ROLL`/`PITCH` for 2 s, or the datum offset more than
+100 ft from where it last stepped for 2 s, annunciating only; `AP LIMIT` a
+warning, "HANDS ON", latched until acknowledged, at bank over 35 deg or pitch
+outside +/-20 deg for 2 s while engaged, which disengages and stops the
+heartbeat (Bill, D5, card 94d4ff50, 2026-12-22). (b) A lost input (`ROLL`,
+`PITCH`, `TRACK`, `ALT`, `VS` or the inner loop's own attitude) leaves the
+autopilot engaged with `AP MISTRACK` and `APMSG` "Monitor lost: <input>". The
+heartbeat proves the monitors ran, so it keeps running then, and stops only for
+`AP LIMIT`, a hung cycle or a lost quorum lead: section 7.3 and FHA row AP-12
+over section 9.5's stale-input stop (the conflict the card named and the
+recommendation Bill accepted, card 94d4ff50, 2026-12-22). (c) While NAV's
+target track is moving the turn rules apply (banked the wrong way for 2 s, or
+no bank toward it in 5 s), and the hold rule (10 deg off for 10 s) only once it
+has been steady for 10 s; HDG is unchanged (Bill, card 80298c8e, 2026-12-22).
+(d) Each key has one writer: the `IL*` three the inner loop, the `AP*` four
+the guidance computer (the card's key table; fix-gateway
+`src/fixgw/database/writers.yaml`, checked by `tools/check_key_writers.py`).
+(e) Thresholds stay in the guidance computer; the inner loop reports values,
+never verdicts. No display reads the new keys except through CAS (the card's
+key table, 94d4ff50).
+
+Recorded here and not decided: (1) The 1 s command-loss timeout is ruled into
+the clutch driver (D5 card, "FGCDISC builds the driver; FGCMON stops the
+heartbeat"). Nothing watches `APHBEAT` until FGCDISC lands; until then the
+release on `AP LIMIT` is `DISENG` and the inner loop's own 2 s command-loss
+stand-in (the guidance block's item (1) above), which the card leaves as
+SITLAP1 built it, with the first datum offset's 2 s and 20 ft. (2) The D5 card
+rules the 100 ft miscompare bound. It does not name the datum filter's
+0.5 ft/s drift rate (fix-gateway `src/fixgw/inner_loop.py` `DRIFT_FT_S`), which
+stays a proposal. (3) The monitors run in the gateway they watch, a common
+cause the FHA records as row AP-1 (fix-gateway #650). The FHA rows AP-1 to
+AP-12 land in pyEfis `docs/safety/fha_avionics_stack.md` (pyEfis #954).
+
 **COM radio requests (`COMSTDFREQSETn`, `COMCMDn`)** -- writers recorded
 2026-12-05 (AVIONICS on AER-7362, applying "Writers by class" above; fix-gateway
 #412, pyEfis #752). **No FIX key is minted or changed**: both keys are in
