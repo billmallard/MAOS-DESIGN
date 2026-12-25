@@ -1358,7 +1358,7 @@ mavlink, navigator_adapter; demo, fgfs, xplane; `GS` adds stratux).
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
-| `GPSnLAT`, `GPSnLONG`, `GPSnTALT`, `GPSnGS`, `GPSnTRACK` (*n* 1-3) | Slot *n*'s position, MSL height, ground speed and true track, in the units, datum and flags of the canonical key of the same name | The one position plugin whose config names slot *n* (gpsd, mavlink, navigator_adapter, or a sim plugin) -- **one writer per slot, by configuration** |
+| `GPSnLAT`, `GPSnLONG`, `GPSnTALT`, `GPSnGS`, `GPSnTRACK` (*n* 1-3) | Slot *n*'s position, MSL height, ground speed and true track, in the units, datum and flags of the canonical key of the same name | The one position plugin whose config names slot *n* (gpsd, mavlink, navigator_adapter, avionicsduino, stratux, or a sim plugin) -- **one writer per slot, by configuration** |
 | `GPSnFIX_TYPE` and `GPSn` + every other `GPS_*` qualifier a source writes (today `GPS_FIX_TYPE`, `GPS_ACCURACY_HORIZ`, `GPS_ACCURACY_SPEED`, `GPS_SATS_VISIBLE`, `GPS_ELLIPSOID_ALT`) | Slot *n*'s own fix qualifiers | Same plugin as the slot's position |
 | `POSSRC` | `int` 0-3, persisted. 0 = automatic; 1-3 = the pilot or the installation pinned that slot | The panel and the installation's config (a pilot setting) |
 | `POSUSED` | `int` 0-3: the slot actually copied to the canonical keys; 0 = none healthy | `compute`'s position select -- **one writer** |
@@ -1406,6 +1406,31 @@ keys as before and sees no change. A gateway from before this record has no sele
 and its plugins write the canonical keys as they do today; a database file without
 the `GPSn` block, read by a new gateway, is a startup error naming the missing keys,
 not a silent single-writer fallback, because (d) leaves no direct path.
+
+*Amendment 2026-12-25 (AVDPOS1, fix-gateway #687; Bill's ruling on #687, 2026-12-25,
+packet AER-8899; built in fix-gateway #710):* `avionicsduino` is a position slot
+writer, granted in `SLOT_WRITERS`. The connection's `position_slot` picks the slot its
+mapfile's `position` rows write, and the board's ID 30 GNSS altitude above MSL maps
+to `GPSnTALT`, so the slot's height comes with its position (card 82b0b10b on
+AER-6458).
+
+*Amendment 2026-12-25 (STXPOS1, fix-gateway #685; Bill's ruling on #685, 2026-12-25
+14:25Z, and card 2443512f on AER-8924, 18:05Z; built in fix-gateway #709 and #711):*
+`stratux` is a position slot writer, granted in `SLOT_WRITERS`. Its config names a
+slot with `position_slot`, which has no default; the shipped `stratux.yaml` leaves it
+unset (off), and the commented line puts it on slot 3, last in the shipped priority.
+With a fix (not position-bad, NIC and NACp both 1-11, GDL90 3.5.1.6 Table 10) the
+ownship report writes `GPSnLAT`, `GPSnLONG`, `GPSnGS`, `GPSnTRACK` (true track only),
+`GPSnFIX_TYPE` 2 (GDL90 carries no 2-D/3-D distinction) and `GPSnACCURACY_HORIZ`, the
+NACp code's EPU bound in feet, a stated 95 % figure (`p95`, the `GPS_ACCURACY_HORIZ`
+datum baseline entry grown on card 2443512f). A report without a fix writes
+`GPSnFIX_TYPE` 0 alone, so the slot is unhealthy at once. Stratux hard-codes NIC 8 and
+sends NACp 0 without a fix of its own, including the report it builds from our own
+ADS-B Out, so NACp carries the fix. The 0x0B geometric altitude is ellipsoid height
+and goes to `GPSnELLIPSOID_ALT`; `GPSnTALT` is written only when a ForeFlight ID
+message sets its MSL capability bit, which Stratux does not. So a Stratux slot in use
+leaves `TALT` failed, under decision (b). The `STX` block is unchanged beside the
+slot.
 
 **Traffic source kind (`TFCSRC`)** -- ruled 2026-12-22 (Bill, in session, promoting
 TFCNET2, fix-gateway #658, whose Architecture line names this key and the one-writer
