@@ -243,6 +243,51 @@ autopilot plugin, `_sync_from_sim` and `_sync_to_sim`
 pyEfis modules together, counts as one writer. This paragraph mints and
 changes no key.
 
+**Quality flags at a writer handoff** -- ruled 2026-12-25 (Architecture, on
+WOLD1, fix-gateway#592; the item, drafted in Bill's session 2026-12-16, gives
+Architecture the ruling between its options (a), (b) and (c); Bill promoted it
+2026-12-25). A writer-held flag (`old`, `bad`, `fail`, `secfail`) describes the
+value its writer wrote. Before this record, a bare value write kept every flag
+already on the item, whoever set it, so the AER-4450 rule (a compute output
+written fresh from a stale input stays old) also stranded one writer's flag on a
+key a second writer took over. MAGVAR read old for a whole X-Plane session that
+way (MAGV1, fix-gateway#591, 2026-12-17), and TRACKM and the HSI track diamond
+with it. MAGV1 cleared that one instance by hand
+(`src/fixgw/plugins/compute.py:1308-1313` at `09a30237`); this record closes the
+class in the database. No key is minted, and no key's units, scale or
+enumeration change.
+
+**Frozen decisions** (each from the 2026-12-25 ruling on fix-gateway#592):
+(a) **A value write from a different writer starts from clean flags.** When a
+writer writes a key's value (a bare write, a tuple write or `set`), each
+writer-held flag that a *different* writer set, and that writer has itself
+written the key's value, is cleared first. The write then applies the flags it
+carries, as today. Writers are the database's own attribution (`_writer()`,
+`<plugin>:<sender>`, `database.py:66-80`), so two senders of one plugin are two
+writers. This is option (a) of the item.
+(b) **The same writer keeps its flags.** A writer's own `old`, `bad`, `fail` or
+`secfail` holds across its own bare writes until it clears it, which keeps
+AER-4450 (`tests/test_database.py:1616`, `tests/plugins/compute/test_stale_input.py`).
+(c) **A flag-only writer's flag holds.** A flag set by a writer that has not
+written the key's value -- an operator's `fixgwc flag` (`command.py:105-123`),
+a Net-FIX `@f` sentence (`netfix/__init__.py:240-262`) -- is not cleared by
+another writer's value write. It ends when a flag write clears it, as today, so
+an injected failure stays injected while the source keeps writing.
+(d) **Unattributed writes neither clear nor own.** Database init, the server's
+ini files and `state_persist`'s restore (`_NOT_WRITERS`) are initial values, not
+writers: they clear no flag and set no owner.
+(e) **Out of scope, unchanged:** the item's own expiry (`_expired`), the
+database's non-finite bad (`_nonfinite`, NANKEY1), `annunciate`, and arbitration
+between simultaneous writers. On a key that still has two live writers at once
+(`tests/arch/key_writers_baseline.yaml`, 42 keys at `09a30237`), each value now
+carries its own writer's flags, so a failed source's `fail` alternates with the
+other source's clean writes instead of standing over them; giving such a key one
+writer, through a `select`, stays the remedy (Writers by class, (a)).
+
+Version skew: none. The rule is inside fix-gateway's database; readers see the
+same six-field tuple with the same meanings, so no repo has a release order. A
+gateway from before this record keeps the trap MAGV1 worked around.
+
 **Bearing pointers (HSI RMI)** — ratified 2026-08-04 (P5b.1/.2; fix-gateway
 PR #19, pyEfis #118, makerplane-data #29). Two selectable RMI needles, each a
 **bearing-TO**, degrees **magnetic**, so they register on the magnetic compass
