@@ -447,6 +447,50 @@ needs one remaining figure chosen from both, a `select` joins them under
 "Writers by class" (a) above. That `select` is its own block, not this one.
 (e) No alert, threshold, reserve figure or colour belongs to this block.
 
+**Fuel range and fuel over destination (amends "Fuel computer (flow
+totalizer)")** -- *ratified 2026-12-24 (Bill, AER-8789); keys as written 2026-12-25 (AER-8899)*
+(card `1b32c61e`, D1-D10; FUELRING1, AER-8789, pyEfis
+`docs/fuel_range_rings.md` section 7 at `e04adbf0`; CAP-304). The `FPLALTN`
+and `FPLDESTIDX` rows carry FUELRING4's two amendments (fix-gateway #701,
+AER-8912). Fuel over destination, range and the
+range rings are projected from the last settled stretch of flight, not this
+instant's flow, and the reserve in use is chosen from the flight's rules and
+the sun. Every output comes from the `fuel` plugin, except the flight plan's
+rules and alternate (the flight plan engine) and the map toggle (the panel).
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FUELDEST` (changed) | Fuel over destination, gal: `FUELREM - basis * FPLDESTDIS`, where the basis is the fuel per nm `FUELEST` names. `fail` with NO BASIS, as well as FUELC6's cases | `fuel` plugin |
+| `FUELRNG` (changed) | Range along the present track, nm: `FUELREM / basis` | `fuel` plugin |
+| `FUELEST` | Basis status, `int` bitfield: `0x01` SETTLED (from the last 2 min of settled flight), `0x02` HELD (a settled basis, held while not settled), `0x04` PLANNED (the profile's cruise numbers, before the first settle), `0x08` NO BASIS. Exactly one of the four is set | `fuel` plugin, 1 s, `tol` 2000 |
+| `FUELRSV` | Reserve in use, minutes, `int` | `fuel` plugin, from the profile's three reserves |
+| `FUELRSVSTAT` | Why, `int` bitfield: `0x01` DAY VFR, `0x02` NIGHT VFR, `0x04` IFR, `0x08` PILOT (an `RSV DAY`/`RSV NIGHT` override), `0x10` RULES? (no rules on the plan: the largest reserve set), `0x20` TIME? (no fresh `TIMEZ` or position: night), `0x40` UNSET (the reserve that applies is not set: no reserve ring) | `fuel` plugin |
+| `FUELRSVQ` | Reserve in gallons: `FUELRSV / 60 *` the cruise flow: the profile's before the first settle, the larger of the profile's and the settled basis's after it | `fuel` plugin |
+| `FUELALTN` | Fuel at the alternate via the destination, gal: `FUELDEST - basis * FPLALTNDIS`. `fail` with no alternate; carries `FUELEST`'s state | `fuel` plugin (FUELRING8) |
+| `FUELRNGR<r>` | Ring radius, nm: the still-air range, the basis TAS times the endurance (`FUELREM`, or for r = 2 `FUELREM - FUELRSVQ`, over the basis flow). `r` = 1 (total) or 2 (reserve), a literal | `fuel` plugin |
+| `FUELRNGB<r>` | Ring centre, bearing from the airplane, **true**, deg | `fuel` plugin |
+| `FUELRNGD<r>` | Ring centre, distance from the airplane, nm (the drift over the endurance of the wind held with the basis) | `fuel` plugin. All three `fail` with no wind, no `MAGVAR`, no basis, or (r = 2) a reserve UNSET or no fuel above it; r = 1 also fails whenever r = 2 does (the total ring is never drawn alone); `bad` while the wind is `bad` |
+| `FPLRULES` | Flight rules, `int`: 0 unset, 1 VFR, 2 IFR | flight plan engine, set by `FPLCMD RULES VFR\|IFR` |
+| `FPLALTN` | Alternate airport ident, `str`, empty for none | flight plan engine, set by `FPLCMD ALTN <ident> <lat> <lon>`, removed by a bare `FPLCMD ALTN`: the engine has no navdata, so the panel resolves the ident and sends the position, as a direct-to does (`DTOID`/`DTOLAT`/`DTOLON`) |
+| `FPLALTNLAT`, `FPLALTNLON` | The alternate's position, deg, as sent | flight plan engine; persisted with the plan |
+| `FPLALTNDIS` | Distance destination to alternate, nm, great circle, from the destination slot to `FPLALTNLAT/LON` | flight plan engine; `fail` with no alternate |
+| `FPLDESTIDX` | Slot index of the destination in the active plan (the slot `FPLDESTDIS` measures to), so its position and ident are `FPLfLAT/LON/ID` of that slot | flight plan engine, beside `FPLDESTDIS` (FUELC5); `fail` with no plan, an off-route direct-to, a vector leg, or while the missed is flown |
+| `MAPFUEL` | Map layer toggle for the fuel rings | the panel, under the map-layer-toggle block |
+
+**Frozen decisions** (Bill's ratification of D1-D10 on AER-8789, card
+`1b32c61e`, 2026-12-24): (a) One writer per key, as listed. The display
+never re-derives a basis, a reserve or a ring (section 9, governing rule).
+(b) Reserves are converted to gallons at a cruise flow, never this instant's
+(91.151, 91.167: "normal cruising speed"). (c) Ring centres are **true**
+bearings, because the map draws in true. (d) A ring is published only when
+every input is fresh and a wind is known: no still-air ring, no ring at this
+instant's groundspeed. (e) No alert, threshold, colour or default value belongs
+to this block; the profile's reserves and cruise numbers have no default.
+(f) `FUELCMD` gains `RSV AUTO|DAY|NIGHT`; the override is never persisted and
+clears at the next load, on a RESTORED load, on a restart and on a new
+destination. (g) The total ring
+is never published while the reserve ring is not.
+
 **Engine-out glide reach** -- ratified 2026-12-14 (AER-7991: Bill, D1 to D4 as
 recommended, card `confirmation:glide1:ratify:1`; GLIDE1, AER-7737, pyEfis
 `docs/glide_guidance.md` at `25db2da`, the #854 merge, after #817; CAP-505).
