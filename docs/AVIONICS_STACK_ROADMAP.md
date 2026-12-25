@@ -984,6 +984,56 @@ the baseline only shrinks. A sixth `HEAD` writer needs its own ruling. (d) Dynon
 datum is recorded as magnetic (`writers.yaml` `HEAD` cell, `dynon`), but nobody
 has checked it against Dynon's serial spec.
 
+**Trim position (`TRIMP`, `TRIMR`, `TRIMY`)** -- meaning ruled 2026-12-25 (Bill,
+in session, promoting TRIMSRC1, fix-gateway #722: "I have no real usable trim
+indication in X-Plane or pyEfis"; its scope makes the keys "a measured position"
+and leaves the sign, the range and what the buttons use to the item; CAP-506).
+Written by fix-gateway #744. **No FIX key is minted.** The three keys keep their
+names, `float`, `-100` to `100`, `initial` 0, no `tol`
+(fix-gateway `src/fixgw/config/database/trims.yaml`). This block records what
+they mean and who writes them.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `TRIMP` | where the pitch trim is: percent of the travel from neutral to the stop on that side, + nose up | the trim system's position source. On the sim bench, `xplane` (`sim` column): `sim/cockpit2/controls/elevator_trim`, a ratio, times 100 (`src/fixgw/plugins/xplane/trim.py`). On an aircraft, a trim position sensor: CAN-FIX Pitch Trim Control Position (786) through `canfix`, not yet mapped, or an analog input scaled between the measured stops |
+| `TRIMR` | the same for roll, + right wing down | the same: `aileron_trim`; CAN-FIX 787 |
+| `TRIMY` | the same for yaw, + nose right | the same: `rudder_trim`; CAN-FIX 788 |
+
+Readers: pyEfis's trim gauges (`config/includes/trim/*`), and the trim
+indicator to come (TRIMIND1, pyEfis #1019).
+
+**Frozen decisions:** (a) The keys are a measured position, never a request
+(Bill's #722 scope). A trim switch or button is a request and goes on its own
+key. CAN-FIX names one, Trim Switches (258-259, FIX id `TRIMSW`), but it is not
+minted: that is BACKLOG TRIMSW1, waiting on Bill. (b) Percent of travel to the
+stop on that side, as CAN-FIX's Trim Control Position (786-788, -100 to 100).
+100 is the stop, never a fixed angle, so uneven stops each keep their own 100.
+CAN-FIX's Trim Position (898-900, degrees) is a different quantity and does not
+go on these keys. CAN-FIX gives 786-788 no sign; the signs in the table are
+fix-gateway's (#722 asks for "stated sign and range", `doc/trim_keys.md`), and
+a CAN-FIX trim node is mapped to them. (c) A writer holds the keys old while it
+has no fresh measurement, and writes them failed on a value that is not a
+number (#722 scope: "gone old when the sim stops"). The `xplane` writer holds
+them old from start until the sim answers, and after 1 s of silence. (d) One
+writer at a time. `mavlink` with `inner_loop` (FGC1) writes none of them and
+sends none to ArduPlane (`Mav.sendTrims`). Beside a `mavlink` plugin without
+`inner_loop`, the `xplane` writer writes nothing and logs it once.
+
+**Recorded here and not decided:** (e) The `mavlink` plugin's legacy path (no
+`inner_loop`) is still the keys' live writer in `writers.yaml`, and what it
+writes is not the trim: ArduPlane's servo outputs, and in its TRIM mode the
+buttons' last setting, sent to ArduPlane as stick input. Nobody runs it with a
+trim indicator today. It leaves these keys with TRIMSW1, or by its own item.
+(f) Until TRIMSW1, pyEfis's stock trim buttons (`config/databindings/stock.yaml`,
+`config/buttons/trim-*`) still write these keys. Beside the `xplane` writer the
+sim's next reply, within 0.1 s at the shipped `dataref_hz`, replaces a press;
+nothing reaches the sim. The yaw centre button sets `TRIMY` to 1, not 0
+(`stock.yaml:77`). (g) Release order: the names, units and range do not change,
+so a previous pyEfis on any tier reads the sim's trim correctly from a gateway
+with #744. The reverse is the risk: a gateway without #744 never writes the
+keys on the bench, and they read 0 with no flag, which a trim indicator would
+show as neutral. fix-gateway #744 reaches each tier before TRIMIND1 does.
+
 **Commanded turn direction (`FPLTURN`)** -- ratified 2026-11-14 (Bill; minted
 2026-11-13 under the §9 governing rule by AVIONICS as the fix-gateway engine
 owner, AER-4541, QA1 F3; fix-gateway #171). On the KSSF RNAV 28 missed approach the CA climb is followed
