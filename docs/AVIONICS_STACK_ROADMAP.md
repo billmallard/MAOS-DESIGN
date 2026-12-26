@@ -1278,9 +1278,8 @@ status.json").
 fan outage should be a CAS message if we can detect it."; epic pyEfis#1009, the
 display box; built in fix-gateway#739, AER-8974, `src/fixgw/plugins/host_health/`
 and `database/host_health.yaml`; levels reviewed by Safety and Compliance,
-AER-9001). The levels and the wording of the two CAS lines are Bill's, on card
-33bfdb40 on AER-8974; decision (d) states them as proposed until that card is
-answered.
+AER-9001; the levels and wording of the two CAS lines accepted by Bill on card
+33bfdb40 on AER-8974, 2026-12-26).
 
 One set per display computer, *x* in `variables.yaml` (2 shipped: one box for day
 VFR, two for hard IFR). Each display computer's own gateway runs the
@@ -1309,9 +1308,9 @@ conditions, which hold only on a valid key, so a missing sensor raises nothing.
 No display reconstructs them. (c) A fan off because the box is cool is not
 commanded and is below its trip point, so it never raises `DSPFANFx`; the delay
 covers spin-up and the kernel's hysteresis (#707 scope: "A delay, so a fan that
-is off because the box is cool does not alarm"). (d) CAS lines, as proposed
-(#707 scope; Safety and Compliance agreed the levels, AER-9001; Bill rules on
-card 33bfdb40): `DISPLAY FAN`, advisory, detail `DISPLAY COMPUTER x`, on
+is off because the box is cool does not alarm"). (d) CAS lines (proposed in #707's
+scope; Safety and Compliance agreed the levels, AER-9001; Bill accepted them on
+card 33bfdb40, AER-8974, 2026-12-26): `DISPLAY FAN`, advisory, detail `DISPLAY COMPUTER x`, on
 `DSPFANFx`; `DISPLAY HOT`, caution, same detail, on `DSPHOTx`, held 10 s after
 it clears. (e) Each gateway writes only its own computer's set. The other
 display computer's set reaches it only if relayed, which this record does not
