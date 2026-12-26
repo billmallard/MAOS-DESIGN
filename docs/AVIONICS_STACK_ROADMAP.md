@@ -254,8 +254,10 @@ key a second writer took over. MAGVAR read old for a whole X-Plane session that
 way (MAGV1, fix-gateway#591, 2026-12-17), and TRACKM and the HSI track diamond
 with it. MAGV1 cleared that one instance by hand
 (`src/fixgw/plugins/compute.py:1308-1313` at `09a30237`); this record closes the
-class in the database. No key is minted, and no key's units, scale or
-enumeration change.
+class in the database. Built in fix-gateway #708 (`7998420b`: `db_item._hand_over`
+and `_set_flag` in `src/fixgw/database.py`, which delete that hand clear), with
+the X-Plane restart check in fix-gateway #751. No key is minted, and no key's
+units, scale or enumeration change.
 
 **Frozen decisions** (each from the 2026-12-25 ruling on fix-gateway#592):
 (a) **A value write from a different writer starts from clean flags.** When a
