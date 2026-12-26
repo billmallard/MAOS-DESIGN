@@ -766,8 +766,8 @@ MAVLink included, not only the stick switch (Bill, card 54aaeb99 on AER-8312,
 sent it, and one the pilot did not command latches as `AUTO`.
 
 **Inner-loop interface (`ILCMD`, `ILENG`, `ILLAT`, `ILVERT`, `ILROLL`,
-`ILPITCH`, `ILCAPS`, `ILMSG`)** -- ratified 2026-12-18 (Bill: decision D1,
-"D1 yes", fix-gateway #619, 2026-12-18, restated there 2026-12-19; FGC1
+`ILPITCH`, `ILCAPS`, `ILMSG`, `ILPCMD`, `ILRCMD`)** -- ratified 2026-12-18
+(Bill: decision D1, "D1 yes", fix-gateway #619, 2026-12-18, restated there 2026-12-19; FGC1
 promoted with its scope the same day, "promote FGC1"; the design is BRF33,
 fix-gateway `doc/flight_guidance.md` sections 3 and 8, fix-gateway #450; built
 by FGC1, AER-8479, fix-gateway #634). Mints eight keys, internal to the
@@ -776,14 +776,29 @@ inner loop that holds attitude and drives the servos. The ruling's "six `IL*`
 state keys" counts the brief's table rows, where `ILROLL` and `ILPITCH` share
 one; there are seven state keys.
 
+Amended 2026-12-26 (Bill: decision D9, yes, "and leave room for future optional
+throttle control", in session, 2026-12-26; decision D10, card 64651fa7 on
+AER-9084, accepted 2026-12-26, "Two keys: ILPCMD and ILRCMD are minted, (g) is
+frozen"; the design is ATTSEAM1, fix-gateway `doc/flight_guidance.md` sections
+3.6 and 9.11 and `doc/inner_loop_keys.md` "The attitude keys", fix-gateway #777
+at `7ea340dd`, fix-gateway #757). The seam moves to commanded pitch and bank:
+mints two command keys, `ILPCMD` and `ILRCMD`, and changes the meaning of
+`ILENG`, `ILROLL` and `ILPITCH`, and the vocabulary of `ILCAPS`. Not yet
+built: ATTKEYS1 builds the keys and the new meanings, and retires ATTX1's
+interim `ATT` request on `ILCMD`, and its `ATT` word in `ILCAPS`, in the same
+release. Every reader and writer of these keys is in fix-gateway, so the
+meaning change releases as one unit and needs no release order (`doc/inner_loop_keys.md`, "The attitude keys").
+
 | Key | Meaning | Writer / derivation |
 |---|---|---|
-| `ILCMD` | `str`, one request per write, `"<seq> VERB args"` (the AFC9 form): `ENG`, `DISENG`, `HDG <deg true> <bank>`, `TRK <deg true> <bank>`, `ALT <ft>`, `VS <fpm> <ft>`, `IAS <kt>`; tol 0 | the guidance computer only (`guidance`, SITLAP1, fix-gateway #637), rewritten every 0.5 s with a new seq while engaged |
-| `ILENG` | `bool`, engaged and flying the guidance computer's targets, and only those; tol 1000 | the inner loop only: `mavlink` with `inner_loop: true` live, the stand-in (`tests/standin_inner_loop.py`) in tests |
+| `ILCMD` | `str`, one request per write, `"<seq> VERB args"` (the AFC9 form): `ENG`, `DISENG`, `HDG <deg true> <bank>`, `TRK <deg true> <bank>`, `ALT <ft>`, `VS <fpm> <ft>`, `IAS <kt>`; tol 0 | the guidance computer only (`guidance`, SITLAP1, fix-gateway #637), rewritten every 0.5 s with a new seq while engaged. The attitude command is not on it: it is `ILPCMD` and `ILRCMD` (D10). At attitude level the targets are the provider's bounds (ATTSEAM1, `doc/flight_guidance.md` 9.11) |
+| `ILENG` | `bool`, pitch and roll engaged, each at the level the guidance computer picked, on the guidance computer's commands or targets only (D10; until ATTKEYS1, engaged and flying the guidance computer's targets, and only those); tol 1000 | the inner loop only: `mavlink` with `inner_loop: true` live, the stand-in (`tests/standin_inner_loop.py`) in tests |
 | `ILLAT`, `ILVERT` | `str`, the lateral and vertical target the inner loop is flying, in `ILCMD`'s form, or `""`; tol 1000 | the inner loop only. From the MAVLink role, `ILVERT` is ArduPlane's own altitude target read back (`GLOBAL_POSITION_INT.alt` plus `NAV_CONTROLLER_OUTPUT.alt_error`): the request when within 20 ft of the target sent, else `ALT <ft>`, what ArduPlane is flying. Nothing in ArduPlane 4.7.2 echoes the heading, so `ILLAT` is the target sent (read on SITL in SITLAP1) |
-| `ILROLL`, `ILPITCH` | `float` deg, the bank and pitch the inner loop asks its own controller for, in the sense of `ROLL` and `PITCH`; tol 1000 | the inner loop only |
-| `ILCAPS` | `str`, what the inner loop can fly, comma-separated from `HDG,TRK,ALT,VS,IAS`; tol 2000 | the inner loop only |
+| `ILROLL`, `ILPITCH` | `float` deg, the bank and pitch as flown, after the provider's limits, so a clip shows, in the sense of `ROLL` and `PITCH` (D10; until ATTKEYS1, the bank and pitch the inner loop asks its own controller for); tol 1000 | the inner loop only. At attitude level it writes them every cycle it flies, at 10 Hz or faster: the guidance computer's anti-windup reads them (`doc/flight_guidance.md` 3.6.4) |
+| `ILCAPS` | `str`, what the inner loop can fly, comma-separated from `HDG,TRK,ALT,VS,IAS,PATT,RATT`. `PATT` and `RATT` are attitude level on pitch and roll (D10); the target words keep their meaning, the whole-autopilot level. No servo word and no reserved word is offered (`doc/flight_guidance.md` 3.6.3); tol 2000 | the inner loop only |
 | `ILMSG` | `str`, why the inner loop is not flying the guidance computer's targets, or `""`; tol 2000 | the inner loop only |
+| `ILPCMD` | `float` deg, -30 to +30, the pitch to fly, nose up positive, in the sense of `PITCH`; tol 300 (a D5 proposal, see below) | the guidance computer only (`writers: [guidance]`, no `sim` writer: it writes it in the simulator too). Written every 10 Hz cycle while engaged or engaging, only from a cycle in which every input the law reads was sampled no more than 0.2 s before (`doc/flight_guidance.md` 3.6.1), and before `ILRCMD`. Readers: `xplane` (sim) and `mavlink` (ATTAP1) |
+| `ILRCMD` | `float` deg, -60 to +60, the bank to fly, right wing down positive, in the sense of `ROLL`; tol 300 (a D5 proposal, see below) | the guidance computer only (`writers: [guidance]`, no `sim` writer). Written after `ILPCMD`, in the same cycle; a provider takes the pair on this write. Readers: `xplane` (sim) and `mavlink` (ATTAP1) |
 
 **Frozen decisions:** (a) The boundary is bus keys, not an in-process
 interface, so a later inner loop of our own can be a separate box (Bill, D1,
@@ -804,7 +819,11 @@ F10). (e) No display reads these keys. The flight director bars read `FDROLL`
 and `FDPITCH`, which the guidance computer writes from `ILROLL` and `ILPITCH`
 while engaged (D1 as recommended, BRF33 3.3 and section 5). (f) The ArduPlane
 implementation refuses to run while the controller has a throttle output: the
-pilot owns the throttle (FGC1's promoted scope; BRF33 3.4 and 4.7).
+pilot owns the throttle (FGC1's promoted scope; BRF33 3.4 and 4.7). (g) The
+command is a float per axis with a tol, so its age is the database's; an axis
+is added as a key, never as a field in a line. `ILTCMD` and `ILYCMD` are
+reserved for throttle and yaw (D9, D10). (Bill, D10, card 64651fa7 on AER-9084,
+accepted 2026-12-26, in the card's words; D9, in session, 2026-12-26.)
 
 Recorded here and not decided: FGC1 also refuses on a motor, ignition or
 starter output (ArduPilot `SERVOn_FUNCTION` 33-40, 67, 69, 82-85, 160-179),
@@ -858,7 +877,13 @@ for 2 s disengages itself, with `ILMSG` "Commands stopped" (fix-gateway
 `src/fixgw/inner_loop.py` `COMMAND_LOSS_S`, both implementations). SITLAP1
 built it as the bench's stand-in. BRF33 section 9.5 puts the release on
 command loss in the clutch driver, not the inner loop (Safety and Compliance
-review F3), and no software replaces that layer. The 2 s is not ruled. (2)
+review F3), and no software replaces that layer. The 2 s is not ruled. On
+`ILPCMD` and `ILRCMD` (ATTSEAM1, D10): a command older than its 0.3 s tol is
+flown as the last one, with `ILMSG` "Commands old"; at `ATT_LOSS_S`, 1.0 s, on
+either key the provider lets go of both axes, with `ILMSG` "Commands stopped",
+so the oldest command flown is 1.0 s, the clutch driver's timeout. The 0.3 s
+tol is a D5 proposal, not ruled (D10 as recorded in `doc/flight_guidance.md`);
+the 1.0 s is ATTX1's `ATT_LOSS_S`, unchanged. (2)
 **The first datum offset** (inner-loop frozen decision (d)) is taken only from
 readings that span 2 s and agree within 20 ft. Until then the MAVLink role
 offers no vertical target in `ILCAPS`. SITLAP1 added it after a link's backlog,
