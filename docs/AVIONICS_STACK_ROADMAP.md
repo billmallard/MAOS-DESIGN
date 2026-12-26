@@ -1776,6 +1776,65 @@ path. So is a compute config without the traffic select (an edited
 `compute.yaml` from before this record, which the gateway does not replace), read
 by a new gateway whose sources write the slots.
 
+**Source selection for attitude and heading, and source comparison
+(`AHRSn*`, `ATTSRC`, `ATTUSED`, `HDGSRC`, `HDGUSED`, `CMPPITCH`, `CMPROLL`,
+`CMPHEAD`, `CMPPOS`)** -- ruled 2026-12-25 (Bill, in an interactive session, card
+`d08f8fa5` on AER-8919, ATTSRC1, fix-gateway #694, taking the record's three
+recommendations; record fix-gateway `doc/attitude_source.md`, section 8; passed by
+Safety and Compliance at `26e3c46b`, fix-gateway #695). **Condition:** the ruling
+holds only with a standby attitude display installed that is independent of the
+gateway, including keeping the autopilot engaged with a caution when it and the
+display share one source. An aircraft without that standby is not covered; its
+selection and alerting need their own ruling. Decision (f) of "Source selection
+for position" puts attitude second; this is that stage, on decisions (a) to (g)
+unchanged.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `AHRSnPITCH`, `AHRSnROLL`, `AHRSnALAT`, `AHRSnROT`, `AHRSnYAW`, `AHRSnALONG`, `AHRSnANORM` (*n* 1-3) | Slot *n*'s attitude-group keys, in the canonical key's units, range and flags | The one attitude source whose config names slot *n* (`ahrs_slot`): **one writer per slot, by configuration** |
+| `AHRSnHEAD` (*n* 1-3) | Slot *n*'s magnetic heading | Same source, or a heading-only unit (the compass puck) in its own slot |
+| `ATTSRC`, `HDGSRC` | `int` 0-3, persisted. 0 automatic; 1-3 pins | The panel and the installation (pilot settings) |
+| `ATTUSED`, `HDGUSED` | `int` 0-3: the slot copied; 0 none yet | compute's attitude and heading selects: **one writer each** |
+| `PITCH`, `ROLL`, `ALAT`, `ROT`, `YAW`, `ALONG`, `ANORM`; `HEAD` | Unchanged meaning; the selected slot's values, flags copied | compute's selects: **one writer each** |
+| `CMPPITCH`, `CMPROLL`, `CMPHEAD`, `CMPPOS` | `int` 0-4, `tol` 1000: 0 none configured, 1 agree, 2 miscompare, 3 unavailable, 4 not independent | compute's comparator stage (`fixgw.compare`): **one writer each** |
+
+**Frozen decisions** (Bill, 2026-12-25, card `d08f8fa5`, under the condition
+above). (b), (e) and the `AP MISCOMPARE` clause of (d) are his three answers (the
+record's Q2, Q1 and Q3). (a), (c), the rest of (d), and (f) are the record's
+design, which those answers rest on and Safety and Compliance passed; they are
+marked as drafting and are the builder's to confirm or bring back, as in "Source
+selection for position".
+- (a) *Drafting.* Heading has its own selector on the attitude slots' numbers.
+- (b) Automatic selection moves away only on the in-use source's own failure
+  flags, never on a miscompare, and only to a slot healthy for the settle
+  window; a slot healthy for less is offered, not taken. It moves back only by
+  the pilot, offered once the returning slot has agreed for the settle time
+  (Q2).
+- (c) *Drafting.* Independence is declared at load, never inferred: `unit`, with
+  the device's own identity winning and one plugin class one unit by default;
+  `simulated` by plugin class, or set one way in config. A dependent pair
+  reports 4, never 1.
+- (d) *Drafting, except the last clause.* One comparison rule (`fixgw.compare`)
+  for this record, FGCMON's `AP MISCOMPARE` and CERT13c, with a threshold row per
+  user. The record's section 5.4 is this record's row. `AP MISCOMPARE` keeps D5's
+  warning at 5 deg on both axes (Q3); moving it would re-rule D5.
+- (e) A miscompare annunciates and selects nothing (Q1). The miscompare is an
+  amber caution naming the axis, unlatched; "compare unavailable" is an advisory;
+  a source change and "AHRS *n* AVAILABLE" are latched advisories; "AP MON NOT
+  INDEPENDENT" is a caution that cannot be acknowledged away; nothing locks the
+  pilot out (Q3, AER-6245).
+- (f) *Drafting.* The verdict keys have a `tol`, a power-up test and an
+  unavailable state. An old verdict is annunciated as unavailable whatever the
+  configuration, so a dead comparator never reads as agreement.
+
+Version skew (drafting): a pyEfis that does not know `ATTUSED` or `CMP*` reads
+the canonical keys as before and shows no comparator. A new pyEfis on an older
+gateway finds `CMP*` absent and shows nothing, never "agree". A database without
+the `AHRSn` block, read by a new gateway, is a startup error naming the missing
+keys, as for position (that record's decision (d) leaves no direct path). `HEAD`
+changes datum for mavlink installations only (true to magnetic, the
+catalogue's), through ATTSRC2.
+
 ## 10. Open problems & risk register
 
 | Item | Risk | Mitigation / note |
