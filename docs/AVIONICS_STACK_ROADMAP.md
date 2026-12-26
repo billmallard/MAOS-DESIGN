@@ -375,6 +375,66 @@ under "Divergence from upstream". (e) Rejected alternative: fix-gateway-only
 keys for tanks 5 and up. They would leave a tank that a CAN fuel node cannot
 report. fix-gateway's map rows are FUEL1i.
 
+**Fuel imbalance (`FUELIMB`)** -- ratified 2026-12-26 (Bill: card 16a6fad9 on
+AER-8968, "Build to all seven as written", 2026-12-26; FUELIMB1, makerplane-data
+`docs/fuel_imbalance_rules.md` sections 7, 9, 10 and 13 at `fbc77fd`,
+makerplane-data#479; built by FUELMM5, fix-gateway#587). Mints one key: the
+imbalance evaluator's verdict on each of the airplane's imbalance rules, which
+CAS raises `FUEL IMBALANCE` from. A rule compares two sides of one or more tanks
+against a constant limit the owner types from the handbook; the rules live in
+the aircraft profile and reach the gateway compiled, through the `fixgw:` block.
+"Record section N" below is a section of `docs/fuel_imbalance_rules.md`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FUELIMB` | `int`, `0-65535`, `tol` 2000, written once a second. Bit `n-1`: rule `n` raised. Bit `8+n-1`: rule `n` cannot be evaluated (a tank in the rule is unwritten, old, bad or failed, or the rule names a slot with no `FUELQn` key). Bits for rules past the compiled count are always 0. With no rules the key is never written | the `fuel_imbalance` plugin (`fixgw.plugins.fuel_imbalance`) only -- **one writer**. CAS builds one `FUELIMB<n>` entry per rule from the same compiled file and raises it while bit `n-1` is set |
+
+The 16 bits are 8 rules, raised and not evaluable. Eight is the profile's
+ceiling: the editor and the server refuse a ninth rule (record section 11).
+
+**Frozen decisions** (card 16a6fad9, AER-8968, 2026-12-26, unless cited
+otherwise): (a) One `FUEL IMBALANCE` caution per rule, at the handbook limit as
+the senders measure it, its detail the rule's two sides, with no number on the
+line (D2, D3). Not a warning; an advisory lead ahead of the limit is not in this
+block (record section 8a). (b) The rules come from the aircraft profile through
+the `fixgw:` block, compiled by the Worker, staged outside maintenance mode and
+installed only in it, as `connections/fuel_imbalance.yaml.custom`. A limit never
+changes in flight (D6). The gateway never reads imbalance rules from
+`aircraft_profile.json`. (c) The evaluator is its own plugin, the only writer of
+`FUELIMB`. It is not the fuel computer (`fuel` loads only under `FUEL: true`,
+and `FUEL: false` ships) and not a `compute` function, so an airplane with tank
+senders and no flow sender still gets the line (D6, which accepted record
+section 9, where AVIONICS placed it: makerplane-data#479, comment 8077714441). (d) One bitfield, not one key per
+rule: the rule count varies by airplane, and per-rule keys would need a new
+database variable (`r` is already the encoder count). A per-rule boolean using
+`bad` for "not evaluable" was rejected: CAS's `invalid` treats old, bad and fail
+as one state, so a stopped evaluator and a failed sender could not be told
+apart. `FUELSTAT`'s `0x04` GAP bit is the precedent for a data-quality fact
+carried as a value bit (D2's key, record section 10). (e)
+`FUELIMB` going `old` means one thing only: the evaluator has stopped. A rule
+that cannot be evaluated raises nothing, drops a raised line and restarts its
+timer; its not-evaluable bit is for logs and tests, and nothing shows it to the
+pilot. The pilot's cue for a failed sender is the tank's own line (record
+section 7). (f) `FUEL QTY <n> FAIL`, a caution for a listed tank whose sender
+was written and has been old, bad or failed for 30 s, ships before the
+imbalance line (D7). It is a CAS line on the existing `FUELQn`, not a key. (g)
+The display only draws: pyEfis shows the CAS line and never computes imbalance
+from `FUELQn` itself (section 9, governing rule). (h) Additive only: no
+existing key changes meaning.
+
+Recorded here and not decided: (1) CAS reads a bit through a new `&` operator
+on `value:` (`value: FUELIMB & 2^(n-1)`), true when the result is non-zero,
+refused on a non-int key. Today `value:` takes only `< <= == != > >=`. The
+operator and the CAS option naming the compiled file (`fuel_imbalance_config`
+or similar) are the build's (fix-gateway#587). (2) The plugin's enable flag
+ships true and its name is the build's. (3) The 60 s delay and 10 % clear
+margin (D5) are configuration in the compiled file, not FIX keys. (4) The
+comparison resolution (0.01 gal), the reset of timers on a gateway restart, and
+the refusal at start of a rule naming a slot with no `FUELQn` key are in
+FUELMM5's definition of done (AVIONICS, makerplane-data#479). (5) `FUELIMB`
+going old is an accepted silent loss of a supplementary cue; Safety and
+Compliance adds its FHA row when FUELMM5 is built (record section 7).
+
 **Fuel computer (flow totalizer)** -- ratified 2026-12-10 (Bill, AER-7686: D1,
 D3 and D4 as written, D2 as revised, card `confirmation:fuelc1:ratify:2`;
 FUELC1, AER-7675, fix-gateway `doc/fuel_computer.md` at `15a92c7`, #449;
