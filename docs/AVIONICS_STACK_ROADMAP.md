@@ -789,16 +789,37 @@ interim `ATT` request on `ILCMD`, and its `ATT` word in `ILCAPS`, in the same
 release. Every reader and writer of these keys is in fix-gateway, so the
 meaning change releases as one unit and needs no release order (`doc/inner_loop_keys.md`, "The attitude keys").
 
+Amended 2026-12-27 (Bill: decision D7, fix-gateway #720, 2026-12-25, "Yes we
+should start the inner loop now if that is the next step to add this
+functionality. ... We shouldn't wait for hardware validation to try to fix
+it."; the ILOOP2 rewrite, in session, 2026-12-26, "accept the ILOOP2 rewrite",
+recorded on fix-gateway #721; the seam, D9 above; the design is fix-gateway
+`doc/own_inner_loop.md` section 1, reviewed on #731; built by ILOOP2,
+AER-9184). **No FIX key is minted or changed.** A second implementation joins
+the interface as a sim writer: `ilbox`, our own inner loop's box, fix-gateway
+`src/fixgw/ilbox/host.py` (`IlBox`). It runs as its own process
+(`python -m fixgw.ilbox`) and reads and writes these keys over netfix. It flies
+at attitude level only, offering `PATT,RATT` in `ILCAPS` and reading `ILPCMD`
+and `ILRCMD`. On the bench its sensors and its surfaces are X-Plane's (X-Plane's
+servo entry), so it can fly only a simulator, and the register names it in
+`SIM` with that reason (fix-gateway `tools/check_key_writers.py`). In every
+state row below, in the monitors block's `ILAROLL`, `ILAPITCH` and `ILDATUM`,
+and in `ILPEFF`, "the inner loop" is: `mavlink` with `inner_loop: true`, the
+one live writer; `xplane` (X-Plane's own inner loop, `xplane_inner`, ATTX1
+#771) and `ilbox`, sim writers (fix-gateway `src/fixgw/database/writers.yaml`).
+The box also reads `ILCMD`. It leaves `SIM`, and this block needs a new pass,
+when ILOOP6 puts it on its own hardware.
+
 | Key | Meaning | Writer / derivation |
 |---|---|---|
 | `ILCMD` | `str`, one request per write, `"<seq> VERB args"` (the AFC9 form): `ENG`, `DISENG`, `HDG <deg true> <bank>`, `TRK <deg true> <bank>`, `ALT <ft>`, `VS <fpm> <ft>`, `IAS <kt>`; tol 0 | the guidance computer only (`guidance`, SITLAP1, fix-gateway #637), rewritten every 0.5 s with a new seq while engaged. The attitude command is not on it: it is `ILPCMD` and `ILRCMD` (D10). At attitude level the targets are the provider's bounds (ATTSEAM1, `doc/flight_guidance.md` 9.11) |
-| `ILENG` | `bool`, pitch and roll engaged, each at the level the guidance computer picked, on the guidance computer's commands or targets only (D10; until ATTKEYS1, engaged and flying the guidance computer's targets, and only those); tol 1000 | the inner loop only: `mavlink` with `inner_loop: true` live, the stand-in (`tests/standin_inner_loop.py`) in tests |
+| `ILENG` | `bool`, pitch and roll engaged, each at the level the guidance computer picked, on the guidance computer's commands or targets only (D10; until ATTKEYS1, engaged and flying the guidance computer's targets, and only those); tol 1000 | the inner loop only: `mavlink` with `inner_loop: true` live; `xplane` and `ilbox` in the simulator (ILOOP2, above); the stand-in (`tests/standin_inner_loop.py`) in tests |
 | `ILLAT`, `ILVERT` | `str`, the lateral and vertical target the inner loop is flying, in `ILCMD`'s form, or `""`; tol 1000 | the inner loop only. From the MAVLink role, `ILVERT` is ArduPlane's own altitude target read back (`GLOBAL_POSITION_INT.alt` plus `NAV_CONTROLLER_OUTPUT.alt_error`): the request when within 20 ft of the target sent, else `ALT <ft>`, what ArduPlane is flying. Nothing in ArduPlane 4.7.2 echoes the heading, so `ILLAT` is the target sent (read on SITL in SITLAP1) |
 | `ILROLL`, `ILPITCH` | `float` deg, the bank and pitch as flown, after the provider's limits, so a clip shows, in the sense of `ROLL` and `PITCH` (D10; until ATTKEYS1, the bank and pitch the inner loop asks its own controller for); tol 1000 | the inner loop only. At attitude level it writes them every cycle it flies, at 10 Hz or faster: the guidance computer's anti-windup reads them (`doc/flight_guidance.md` 3.6.4) |
 | `ILCAPS` | `str`, what the inner loop can fly, comma-separated from `HDG,TRK,ALT,VS,IAS,PATT,RATT`. `PATT` and `RATT` are attitude level on pitch and roll (D10); the target words keep their meaning, the whole-autopilot level. No servo word and no reserved word is offered (`doc/flight_guidance.md` 3.6.3); tol 2000 | the inner loop only |
 | `ILMSG` | `str`, why the inner loop is not flying the guidance computer's targets, or `""`; tol 2000 | the inner loop only |
-| `ILPCMD` | `float` deg, -30 to +30, the pitch to fly, nose up positive, in the sense of `PITCH`; tol 300 (a D5 proposal, see below) | the guidance computer only (`writers: [guidance]`, no `sim` writer: it writes it in the simulator too). Written every 10 Hz cycle while engaged or engaging, only from a cycle in which every input the law reads was sampled no more than 0.2 s before (`doc/flight_guidance.md` 3.6.1), and before `ILRCMD`. Readers: `xplane` (sim) and `mavlink` (ATTAP1) |
-| `ILRCMD` | `float` deg, -60 to +60, the bank to fly, right wing down positive, in the sense of `ROLL`; tol 300 (a D5 proposal, see below) | the guidance computer only (`writers: [guidance]`, no `sim` writer). Written after `ILPCMD`, in the same cycle; a provider takes the pair on this write. Readers: `xplane` (sim) and `mavlink` (ATTAP1) |
+| `ILPCMD` | `float` deg, -30 to +30, the pitch to fly, nose up positive, in the sense of `PITCH`; tol 300 (a D5 proposal, see below) | the guidance computer only (`writers: [guidance]`, no `sim` writer: it writes it in the simulator too). Written every 10 Hz cycle while engaged or engaging, only from a cycle in which every input the law reads was sampled no more than 0.2 s before (`doc/flight_guidance.md` 3.6.1), and before `ILRCMD`. Readers: `xplane` and `ilbox` (sim), and `mavlink` (ATTAP1) |
+| `ILRCMD` | `float` deg, -60 to +60, the bank to fly, right wing down positive, in the sense of `ROLL`; tol 300 (a D5 proposal, see below) | the guidance computer only (`writers: [guidance]`, no `sim` writer). Written after `ILPCMD`, in the same cycle; a provider takes the pair on this write. Readers: `xplane` and `ilbox` (sim), and `mavlink` (ATTAP1) |
 
 **Frozen decisions:** (a) The boundary is bus keys, not an in-process
 interface, so a later inner loop of our own can be a separate box (Bill, D1,
@@ -808,7 +829,15 @@ guidance computer, the state keys the inner loop (D1, "each with one writer",
 state keys, and a second stays off with a log line naming the holder. The same
 claim gives the `AP*` and `FD*` keys to one autopilot source, and the MAVLink
 plugin in its inner-loop role writes no `AP*` key (FGC1's promoted scope,
-BRF33 section 8). (c) Nothing ArduPilot-specific crosses: no mode name,
+BRF33 section 8). Since ILOOP2 the start claim works across processes, both
+ways: `fixgw.inner_loop.InnerLoop._open` also stays off while any state key
+was written within its tol by a writer that is not this implementation, so no
+implementation opens beside a live one, the MAVLink role included; and the
+box, which writes over netfix, disengages with `ILMSG` "Second inner loop" when
+it hears another writer of a state key while running, and writes nothing more
+until it is started again (D1's one writer, applied to a writer in another
+process; D7 and the ILOOP2 rewrite above; fix-gateway `doc/own_inner_loop.md`
+section 1, Safety and Compliance 1 and Architecture 1 on #731). (c) Nothing ArduPilot-specific crosses: no mode name,
 MAVLink command or ArduPilot parameter, and a CI check fails if the guidance
 computer's code names one (FGC1's promoted scope, BRF33 3.2 and 3.5). (d)
 Headings are true and altitudes are indicated on `BARO` at the boundary. An
@@ -829,6 +858,25 @@ Recorded here and not decided: FGC1 also refuses on a motor, ignition or
 starter output (ArduPilot `SERVOn_FUNCTION` 33-40, 67, 69, 82-85, 160-179),
 beyond the throttle the ruling names. The filter's 0.5 ft/s drift rate and
 100 ft miscompare bound are proposals for D5, which is open.
+
+Recorded for ILOOP2 and not decided: (1) Across netfix the guidance computer
+reads none of the box's class attributes (`SIMULATOR`, `CAPTURE_LAG_S`,
+`BANK_OVERSHOOT`): it reads them off the holder of the claim in its own process
+(fix-gateway `src/fixgw/plugins/guidance/computer.py`, the holder lookups), and
+a box in another process holds none. So the box runs on the guidance
+computer's defaults, a 5.8 s capture lag and no bank overshoot; it needs no
+simulator waiver of the independence check, as item (4) says. The keys are swappable across a process boundary; those
+three attributes are not. AVIONICS drafts the backlog row. (2) The
+implementations inside the gateway check for another writer only at open; the
+box checks all the time. Where two start together, the box is the one that
+lets go. (3) The box's `ILPEFF` is its whole commanded elevator less its turn
+feed-forward (fix-gateway `doc/own_inner_loop.md` section 5); ArduPlane's is
+the whole elevator output. Both are on the key's scale, and the guidance
+computer pauses its trim hold in a turn (the trim block below, item (1)). (4)
+On the bench the box's `ILAROLL` and `ILAPITCH` and the EFIS's `ROLL` and
+`PITCH` are all X-Plane's, so the miscompare's independence holds in name only;
+`AP MISCOMPARE` is tested there by an injected fault (fix-gateway
+`doc/own_inner_loop.md` section 8, Safety and Compliance 11).
 
 **The guidance computer as an autopilot source (`guidance`)** -- writers
 recorded 2026-12-20 (Elon on AER-8535, 2026-12-20; Bill's D2 on fix-gateway
@@ -903,8 +951,8 @@ prompt says "six new keys"; its key table lists seven, with `ILAROLL` and
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
-| `ILAROLL`, `ILAPITCH` | `float` deg (-180..180, -90..90), the inner loop's own attitude estimate (ArduPlane `ATTITUDE`), for the miscompare; tol 1000 | the inner loop only (`mavlink` with `inner_loop: true`) |
-| `ILDATUM` | `float` ft (0..100000), the filtered datum offset's drift since its last step, or the last reading's distance from it, the larger (fix-gateway `doc/flight_guidance.md` 3.1); 0 for an inner loop that holds altitude on the pilot's own datum; a difference, not a height; tol 1000 | the inner loop only (`mavlink`) |
+| `ILAROLL`, `ILAPITCH` | `float` deg (-180..180, -90..90), the inner loop's own attitude estimate (ArduPlane `ATTITUDE`), for the miscompare; tol 1000 | the inner loop only (`mavlink` with `inner_loop: true`; in the simulator `xplane` and `ilbox`, the inner-loop block's ILOOP2 amendment) |
+| `ILDATUM` | `float` ft (0..100000), the filtered datum offset's drift since its last step, or the last reading's distance from it, the larger (fix-gateway `doc/flight_guidance.md` 3.1); 0 for an inner loop that holds altitude on the pilot's own datum; a difference, not a height; tol 1000 | the inner loop only (`mavlink`; in the simulator `xplane` and `ilbox`, which write 0, the inner-loop block's ILOOP2 amendment) |
 | `APMISTRK` | `bool`, `AP MISTRACK`: the response check (7.2) found the airplane not flying a target, a target not echoed, FGCFD's command comparison apart, or the monitor lost an input; tol 2000 | the guidance computer only (`guidance`); CAS raises the caution from it |
 | `APMISCMP` | `bool`, `AP MISCOMPARE`: the inner loop's own attitude or datum disagrees with the EFIS's; tol 2000 | `guidance` only; CAS raises the warning from it |
 | `APLIMIT` | `bool`, `AP LIMIT`: the envelope monitor disengaged the autopilot, held until the disconnect is acknowledged; tol 2000 | `guidance` only; CAS raises the warning from it |
@@ -1012,7 +1060,7 @@ went from level to 27 deg up in 0.7 s, with nothing having told the pilot
 
 | Key | Meaning | Writer / derivation |
 |---|---|---|
-| `ILPEFF` | `float` % (-100..100), the pitch effort the inner loop is holding: percent of its pitch servo's travel from the servo's trim position, nose up positive, 100 at the end it moves toward; tol 1000; never written by an inner loop that cannot sense it | the inner loop only: `mavlink` with `inner_loop: true`, from ArduPlane's elevator output (the lowest `SERVOn_FUNCTION` 19, `SERVO_OUTPUT_RAW` at 5 Hz) scaled by that output's `MIN`, `TRIM`, `MAX` and `REVERSED`; on an aircraft, the pitch servo's current or link strain on the same scale (FGCDISC). No sim writer: X-Plane's inner loop writes none (item (7) below) |
+| `ILPEFF` | `float` % (-100..100), the pitch effort the inner loop is holding: percent of its pitch servo's travel from the servo's trim position, nose up positive, 100 at the end it moves toward; tol 1000; never written by an inner loop that cannot sense it | the inner loop only: `mavlink` with `inner_loop: true`, from ArduPlane's elevator output (the lowest `SERVOn_FUNCTION` 19, `SERVO_OUTPUT_RAW` at 5 Hz) scaled by that output's `MIN`, `TRIM`, `MAX` and `REVERSED`; on an aircraft, the pitch servo's current or link strain on the same scale (FGCDISC). In the simulator, `ilbox` (ILOOP2, the inner-loop block's amendment): its core's commanded elevator less its turn feed-forward, on the same scale, unfiltered. X-Plane's own inner loop writes none (item (7) below) |
 | `APTRIM` | `int` (0..2), `AP TRIM`: 0 in trim, or the autopilot off, or no effort ever reported; 1 the autopilot holds nose up (trim nose up); 2 it holds nose down (trim nose down); tol 2000 | the guidance computer only (`guidance`), from `ILPEFF`; CAS raises the caution `AP TRIM` with `TRIM NOSE UP` at 1 and `TRIM NOSE DOWN` at 2 |
 
 **Frozen decisions:** (a) Out-of-trim at an automatic release is sensed and
@@ -1064,10 +1112,12 @@ in a sustained turn, until the rollout; and an inner loop that cannot sense
 its effort. Automatic trim stays out (CAP-506). FHA row AP-10 credits `AP
 TRIM` only where the effort is sensed, and not until FGCDISC's stick-force
 measurement; its update in pyEfis `docs/safety/fha_avionics_stack.md` lands
-after the merge (AVIONICS). (7) Which inner loops write `ILPEFF`: today only
-`mavlink` with `inner_loop: true`. X-Plane's own inner loop on the attitude
+after the merge (AVIONICS). (7) Which inner loops write `ILPEFF`:
+`mavlink` with `inner_loop: true`, live, and since ILOOP2 the box,
+`ilbox`, in the simulator (the inner-loop block's amendment; fix-gateway
+`doc/own_inner_loop.md` section 5). X-Plane's own inner loop on the attitude
 bench path (fix-gateway `src/fixgw/plugins/xplane/inner.py`, ATTX1 #771;
-the seam D9/ATTSEAM1, #777) writes the other `IL*` keys as the sim writer but
+the seam D9/ATTSEAM1, #777) writes the other `IL*` keys as a sim writer but
 no `ILPEFF`, so on that path `APTRIM` stays 0 and there is no `AP TRIM`. A
 provider that can sense its effort writes `ILPEFF` on this key's scale; one
 that cannot writes none.
