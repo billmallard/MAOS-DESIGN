@@ -175,10 +175,10 @@ Because every source normalizes into the FIX key DB, the gateway can **source-se
 **Value.** Fly every approach, failure, and emergency hundreds of times in the real hardware before first flight; catch integration/UI/procedure bugs on the ground; regression-test new software builds by replaying recorded flights (§7 `data_playback`).
 
 **Guardrails (requirement intent):**
-- **AVI-HIL-1** — SIM vs. FLIGHT *shall* be an explicit, unmistakable, interlocked mode, with continuous annunciation; SIM mode *shall* be enterable only on the ground (e.g. weight-on-wheels / maintenance key). Never silent, never automatic in the air.
-- **AVI-HIL-2** — In SIM mode, simulated data *shall* be unmistakably marked and *shall never* be presented as valid for-flight data; in FLIGHT mode, simulated sources *shall* be inert.
-- **AVI-HIL-3** — Control outputs and real actuators *shall* be isolated by mode: sim control outputs route to X-Plane only; real actuator commands route to hardware only; no cross-path. Real engine/actuators *shall* be physically safed during HIL. (Directly addresses the PR #203 hazard where a sim send reached the real engine port.)
-- **AVI-HIL-4** — Real-vs-sim selection *shall* be a gateway responsibility, an explicit axis of the source-selection decision (§9).
+- **AVI-HIL-1** — SIM vs. FLIGHT *shall* be an explicit, unmistakable mode, with continuous annunciation, never silent and never automatic in the air. The mode *shall* be chosen once, at gateway start: with real hardware configured it is FLIGHT unless the gateway is started with `--sim`, and SIM mode *shall never* persist across a restart, so entering it is a deliberate restart on the ground. A configuration with no real hardware is always SIM mode. No weight-on-wheels or maintenance-key interlock. *(Amended 2026-12-26 from "enterable only on the ground (e.g. weight-on-wheels / maintenance key)": Bill, 2026-12-25, judges a running sim connected in flight "almost impossible", and accepted the ground restart on AER-9019. Design: fix-gateway `doc/sim_mode.md` (SIMLOCK1).)*
+- **AVI-HIL-2** — In SIM mode, simulated data *shall* be unmistakably marked and *shall never* be presented as valid for-flight data; in FLIGHT mode, simulated sources *shall* be inert. *(Met by design: sim sources are not loaded in FLIGHT mode, and in SIM mode the whole panel carries the `SIM` annunciation rather than marking keys one by one, because real and sim keys mix. SIMLOCK1.)*
+- **AVI-HIL-3** — Control outputs and real actuators *shall* be isolated by mode. Engine outputs *shall not* be loaded in SIM mode, and real engine controls *shall* be physically safed during HIL. In SIM mode flight-control actuators stay live and the sim's autopilot may move them; the pilot's disconnect is the same code in both modes. (The engine rule directly addresses the PR #203 hazard where a sim send reached the real engine port.) *(Amended 2026-12-26 from "no cross-path ... real engine/actuators physically safed": Bill, 2026-12-25, "I think it's okay to have physical flight control movement in the simulation mode. I think that overlap should be expected and tolerated." The transponder's command path is held in SIM mode at run time. SIMLOCK1.)*
+- **AVI-HIL-4** — Real-vs-sim selection *shall* be a gateway responsibility, an explicit axis of the source-selection decision (§9). *(Met by design: the mode is the gateway's, decided at plugin load; which source writes a key stays the one-writer rule and §9 source selection. SIMLOCK1.)*
 
 ## 9. Key interface decisions (freeze before deep implementation)
 
@@ -242,6 +242,53 @@ autopilot plugin, `_sync_from_sim` and `_sync_to_sim`
 (the `FPLCMD` note, MAOS-DESIGN#21). In every class the panel, meaning all
 pyEfis modules together, counts as one writer. This paragraph mints and
 changes no key.
+
+**Quality flags at a writer handoff** -- ruled 2026-12-25 (Architecture, on
+WOLD1, fix-gateway#592; the item, drafted in Bill's session 2026-12-16, gives
+Architecture the ruling between its options (a), (b) and (c); Bill promoted it
+2026-12-25). A writer-held flag (`old`, `bad`, `fail`, `secfail`) describes the
+value its writer wrote. Before this record, a bare value write kept every flag
+already on the item, whoever set it, so the AER-4450 rule (a compute output
+written fresh from a stale input stays old) also stranded one writer's flag on a
+key a second writer took over. MAGVAR read old for a whole X-Plane session that
+way (MAGV1, fix-gateway#591, 2026-12-17), and TRACKM and the HSI track diamond
+with it. MAGV1 cleared that one instance by hand
+(`src/fixgw/plugins/compute.py:1308-1313` at `09a30237`); this record closes the
+class in the database. Built in fix-gateway #708 (`7998420b`: `db_item._hand_over`
+and `_set_flag` in `src/fixgw/database.py`, which delete that hand clear), with
+the X-Plane restart check in fix-gateway #751. No key is minted, and no key's
+units, scale or enumeration change.
+
+**Frozen decisions** (each from the 2026-12-25 ruling on fix-gateway#592):
+(a) **A value write from a different writer starts from clean flags.** When a
+writer writes a key's value (a bare write, a tuple write or `set`), each
+writer-held flag that a *different* writer set, and that writer has itself
+written the key's value, is cleared first. The write then applies the flags it
+carries, as today. Writers are the database's own attribution (`_writer()`,
+`<plugin>:<sender>`, `database.py:66-80`), so two senders of one plugin are two
+writers. This is option (a) of the item.
+(b) **The same writer keeps its flags.** A writer's own `old`, `bad`, `fail` or
+`secfail` holds across its own bare writes until it clears it, which keeps
+AER-4450 (`tests/test_database.py:1616`, `tests/plugins/compute/test_stale_input.py`).
+(c) **A flag-only writer's flag holds.** A flag set by a writer that has not
+written the key's value -- an operator's `fixgwc flag` (`command.py:105-123`),
+a Net-FIX `@f` sentence (`netfix/__init__.py:240-262`) -- is not cleared by
+another writer's value write. It ends when a flag write clears it, as today, so
+an injected failure stays injected while the source keeps writing.
+(d) **Unattributed writes neither clear nor own.** Database init, the server's
+ini files and `state_persist`'s restore (`_NOT_WRITERS`) are initial values, not
+writers: they clear no flag and set no owner.
+(e) **Out of scope, unchanged:** the item's own expiry (`_expired`), the
+database's non-finite bad (`_nonfinite`, NANKEY1), `annunciate`, and arbitration
+between simultaneous writers. On a key that still has two live writers at once
+(`tests/arch/key_writers_baseline.yaml`, 42 keys at `09a30237`), each value now
+carries its own writer's flags, so a failed source's `fail` alternates with the
+other source's clean writes instead of standing over them; giving such a key one
+writer, through a `select`, stays the remedy (Writers by class, (a)).
+
+Version skew: none. The rule is inside fix-gateway's database; readers see the
+same six-field tuple with the same meanings, so no repo has a release order. A
+gateway from before this record keeps the trap MAGV1 worked around.
 
 **Bearing pointers (HSI RMI)** — ratified 2026-08-04 (P5b.1/.2; fix-gateway
 PR #19, pyEfis #118, makerplane-data #29). Two selectable RMI needles, each a
@@ -333,6 +380,27 @@ draw it (`makerplane/briefs/crew_alerting.md` 5.3, 5.4).
 
 **Frozen decisions:** (a) All `cas` keys have tol 3000 and are rewritten every second, so loss of the plugin reads as old (`CAS FAIL`), never as a quiet list. (b) `CASSEQ` starts above any `CASSEQ` or `CASACK` on the bus, a `CASACK` above `CASSEQ` is ignored, and `CASACKBTN` is debounced (C3). (c) Text never holds `;` or `|`; an entry that does is refused at load. (d) `NAVFAIL` is the HSI's NAV flag rule, so the HSI and CAS read one rule; an absent or old `NAVFAIL` leaves the HSI on its own logic, as with `CDIV` and `GSV`. The `NAV FAIL` alert additionally requires that the selected source had valid guidance earlier in the run (C5). (e) Additive only: no existing key changes meaning.
 
+**Fuel cautions: tank low and fuel pressure low (`FUELLOWt`, `FUELXFER`, `FUELPLOWe`)** -- ratified 2026-12-25 (Bill, card 6bfb0fd9 on AER-8928: "amber at the yellow band, red at the alarm"; in the same answer, an acknowledged `FUEL <n> LOW` flashes again at takeoff power). BACKLOG FUELMM3, fix-gateway#585, built in fix-gateway#712; pyEfis `docs/fuel_mismanagement_spike.md` (FUELMM1), chains S1, S2 and S4. These keys feed two CAS cautions, `FUEL <n> LOW` and `FUEL PRESS LOW`, beside the slice-2 warnings `FUEL QTY <n>` and `FUEL PRESS` at the alarm points.
+
+| Key | Meaning | Writer |
+|---|---|---|
+| `FUELLOW1`..`FUELLOW<t>` | `bool`, `tol` 0. Tank n is below its own `lowWarn`, with annunciate's deadband. False while `FUELQn` is old, bad, failed or never written, and while `FUELQn.lowWarn` is unset | `annunciate` only (`flag_key` on a `FUELQt` item at `lowWarn`) -- **one writer** |
+| `FUELXFER` | `int`, `0-99`, `tol` 0. The fullest tank above its own `lowWarn`, 1 to `t`; 0 when none is. A tank never written, old, bad or failed, or with no `lowWarn` is left out; a tie goes to the lower tank. Never flagged | `compute` `fullest` only -- **one writer** |
+| `FUELPLOW1`..`FUELPLOW<e>` | `bool`, `tol` 0. Engine n's fuel pressure is below its `lowWarn`, with the engine-stopped bypass (`TACH1 < 500` and `IAS < IAS.Vgnd`) and the start hold of the CHT and EGT items. False while `FUELPn` is old, bad or failed, and while no `lowWarn` is set (the stock `default.ini` sets none) | `annunciate` only (`flag_key` on a `FUELPe` item at `lowWarn`) -- **one writer** |
+
+**Aux point added:** `TACHe.takeoff`, the rpm at or above which engine n is at takeoff power. It is profile data: `default.ini` ships `TACH1.takeoff = 2200` as a placeholder above a piston run-up. Unset, nothing flashes again. The `FUELP1` alarm item also gains the same engine-stopped bypass and start hold in #712, a ramp defect fix: its annunciate bit still means the alarm point.
+
+**Frozen decisions** (the warn-band option of card 6bfb0fd9, AER-8928, 2026-12-25, as #712 builds it, unless cited otherwise): (a) Amber at the yellow band, red at the alarm: `FUEL <n> LOW` is a caution at the tank's `lowWarn`, and the slice-2 `FUEL QTY <n>` warning stays at `lowAlarm`. At the alarm both show. (b) The warn level is its own key, not the annunciate bit: the bit stays the alarm point's, so no existing key changes meaning. (c) The limit logic stays annunciate's (deadband, bypasses, start hold); CAS reads the bool. (d) "A tank that still holds fuel" is computed once, by compute, never in a display. CAS shows it as the detail `FUEL IN TANK <m>`, and never names the line's own tank. (e) An acknowledged `FUEL <n> LOW` becomes a new onset when `TACH1` reaches `TACH1.takeoff` with `IAS` below `IAS.Vgnd`, once per edge (Bill, AER-8928 comment ee819df7, 2026-12-25: "Include it in the design record"; CEN12FA037 departed with low-fuel alerts showing). It never flashes again in flight. (f) Fuel pressure raises nothing until the installer sets a low limit: the value is engine-specific ("engine running only", card 6bfb0fd9). (g) Annunciate, never restrict: nothing here refuses an input or hides a reading (the annunciate-never-restrict rule, AER-6245).
+
+**Fuel computer against the tanks (`FUELDISAG`, `FUELLOADHI`)** -- ratified 2026-12-25 (Bill, promoting fix-gateway#586 to `status:ready`: "B yes", the levels and wording as drafted, and both lines ship off until the installer sets the magnitude). BACKLOG FUELMM4, fix-gateway#586, built in fix-gateway#741; pyEfis `docs/fuel_mismanagement_spike.md` (FUELMM1), chains X2 and X3. These keys feed two CAS lines: `FUEL DISAGREE`, a caution, and `FUEL LOAD > TANKS`, an advisory.
+
+| Key | Meaning | Writer |
+|---|---|---|
+| `FUELDISAG` | `bool`, `tol` 2000. `FUELDIFF`, either way, has stayed beyond `disagree_gal` for `disagree_s`. It goes false once `FUELDIFF` has stayed within the magnitude as long. It carries `FUELDIFF`'s flags and is false while they are set. It fails while the alert is off | `fuel` only, on the quorum leader -- **one writer** |
+| `FUELLOADHI` | `bool`, `tol` 0, an event. True for 1 s when, right after the ack of a load (`FULL`, `TABS`, `SET`, `ADD`, `TANKS`), `FUELDIFF > disagree_gal` with both inputs valid | `fuel` only, on the quorum leader -- **one writer** |
+
+**Frozen decisions** (fix-gateway#586's definition of done as Bill promoted it, as #741 builds it, unless cited otherwise): (a) Off until the installer sets both `disagree_gal` and `disagree_s` in `connections/fuel.yaml` (Bill, "B yes"). A pair with one missing, a magnitude that is not positive, or a negative time is logged and stays off. No default ships: the numbers are Bill's and the installer's, and so is how far a sender can be trusted in flight (FUELC-ALRT). (b) One magnitude serves both lines ("by more than the same magnitude", #586). (c) The time filter runs both ways, in the fuel plugin beside the magnitude, so a sloshing sender neither raises the caution nor flaps it, and both installer numbers sit in the one installer-owned file. An invalid `FUELDIFF` clears the caution at once (#586: "silent on an invalid input"). (d) Nothing refuses or changes a load, and nothing moves `FUELREM` toward the tanks (#586; fuel computer frozen decision (c)). (e) The at-load line is latched by CAS until it is acknowledged; the key itself is a pulse. `SAME` confirms a load and is not one. (f) The tank direction: the caution fires either way, and the at-load advisory fires only for a load above the tanks ("the load exceeds `FUELQT`", #586). (g) The fuel computer block's frozen decision (e), no alert or threshold in that block, holds: these keys are their own block, the thresholds are plugin config, and no key gains an aux.
+
 **Raw magnetometer vector** — ratified 2026-10-31 (Bill; BACKLOG P8, fix-gateway
 #85, card on AER-4338). The field a DroneCAN magnetometer reports, written as
 received. This is the first step on the last primary-sensor gap (heading from a
@@ -374,6 +442,66 @@ It is a fork definition (ORG-011), recorded in canfix-spec's Parameters chapter
 under "Divergence from upstream". (e) Rejected alternative: fix-gateway-only
 keys for tanks 5 and up. They would leave a tank that a CAN fuel node cannot
 report. fix-gateway's map rows are FUEL1i.
+
+**Fuel imbalance (`FUELIMB`)** -- ratified 2026-12-26 (Bill: card 16a6fad9 on
+AER-8968, "Build to all seven as written", 2026-12-26; FUELIMB1, makerplane-data
+`docs/fuel_imbalance_rules.md` sections 7, 9, 10 and 13 at `fbc77fd`,
+makerplane-data#479; built by FUELMM5, fix-gateway#587). Mints one key: the
+imbalance evaluator's verdict on each of the airplane's imbalance rules, which
+CAS raises `FUEL IMBALANCE` from. A rule compares two sides of one or more tanks
+against a constant limit the owner types from the handbook; the rules live in
+the aircraft profile and reach the gateway compiled, through the `fixgw:` block.
+"Record section N" below is a section of `docs/fuel_imbalance_rules.md`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FUELIMB` | `int`, `0-65535`, `tol` 2000, written once a second. Bit `n-1`: rule `n` raised. Bit `8+n-1`: rule `n` cannot be evaluated (a tank in the rule is unwritten, old, bad or failed, or the rule names a slot with no `FUELQn` key). Bits for rules past the compiled count are always 0. With no rules the key is never written | the `fuel_imbalance` plugin (`fixgw.plugins.fuel_imbalance`) only -- **one writer**. CAS builds one `FUELIMB<n>` entry per rule from the same compiled file and raises it while bit `n-1` is set |
+
+The 16 bits are 8 rules, raised and not evaluable. Eight is the profile's
+ceiling: the editor and the server refuse a ninth rule (record section 11).
+
+**Frozen decisions** (card 16a6fad9, AER-8968, 2026-12-26, unless cited
+otherwise): (a) One `FUEL IMBALANCE` caution per rule, at the handbook limit as
+the senders measure it, its detail the rule's two sides, with no number on the
+line (D2, D3). Not a warning; an advisory lead ahead of the limit is not in this
+block (record section 8a). (b) The rules come from the aircraft profile through
+the `fixgw:` block, compiled by the Worker, staged outside maintenance mode and
+installed only in it, as `connections/fuel_imbalance.yaml.custom`. A limit never
+changes in flight (D6). The gateway never reads imbalance rules from
+`aircraft_profile.json`. (c) The evaluator is its own plugin, the only writer of
+`FUELIMB`. It is not the fuel computer (`fuel` loads only under `FUEL: true`,
+and `FUEL: false` ships) and not a `compute` function, so an airplane with tank
+senders and no flow sender still gets the line (D6, which accepted record
+section 9, where AVIONICS placed it: makerplane-data#479, comment 8077714441). (d) One bitfield, not one key per
+rule: the rule count varies by airplane, and per-rule keys would need a new
+database variable (`r` is already the encoder count). A per-rule boolean using
+`bad` for "not evaluable" was rejected: CAS's `invalid` treats old, bad and fail
+as one state, so a stopped evaluator and a failed sender could not be told
+apart. `FUELSTAT`'s `0x04` GAP bit is the precedent for a data-quality fact
+carried as a value bit (D2's key, record section 10). (e)
+`FUELIMB` going `old` means one thing only: the evaluator has stopped. A rule
+that cannot be evaluated raises nothing, drops a raised line and restarts its
+timer; its not-evaluable bit is for logs and tests, and nothing shows it to the
+pilot. The pilot's cue for a failed sender is the tank's own line (record
+section 7). (f) `FUEL QTY <n> FAIL`, a caution for a listed tank whose sender
+was written and has been old, bad or failed for 30 s, ships before the
+imbalance line (D7). It is a CAS line on the existing `FUELQn`, not a key. (g)
+The display only draws: pyEfis shows the CAS line and never computes imbalance
+from `FUELQn` itself (section 9, governing rule). (h) Additive only: no
+existing key changes meaning.
+
+Recorded here and not decided: (1) CAS reads a bit through a new `&` operator
+on `value:` (`value: FUELIMB & 2^(n-1)`), true when the result is non-zero,
+refused on a non-int key. Today `value:` takes only `< <= == != > >=`. The
+operator and the CAS option naming the compiled file (`fuel_imbalance_config`
+or similar) are the build's (fix-gateway#587). (2) The plugin's enable flag
+ships true and its name is the build's. (3) The 60 s delay and 10 % clear
+margin (D5) are configuration in the compiled file, not FIX keys. (4) The
+comparison resolution (0.01 gal), the reset of timers on a gateway restart, and
+the refusal at start of a rule naming a slot with no `FUELQn` key are in
+FUELMM5's definition of done (AVIONICS, makerplane-data#479). (5) `FUELIMB`
+going old is an accepted silent loss of a supplementary cue; Safety and
+Compliance adds its FHA row when FUELMM5 is built (record section 7).
 
 **Fuel computer (flow totalizer)** -- ratified 2026-12-10 (Bill, AER-7686: D1,
 D3 and D4 as written, D2 as revised, card `confirmation:fuelc1:ratify:2`;
@@ -446,6 +574,50 @@ integrated remaining on `FUELREMX`, never on `FUELREM` and never again on
 needs one remaining figure chosen from both, a `select` joins them under
 "Writers by class" (a) above. That `select` is its own block, not this one.
 (e) No alert, threshold, reserve figure or colour belongs to this block.
+
+**Fuel range and fuel over destination (amends "Fuel computer (flow
+totalizer)")** -- *ratified 2026-12-24 (Bill, AER-8789); keys as written 2026-12-25 (AER-8899)*
+(card `1b32c61e`, D1-D10; FUELRING1, AER-8789, pyEfis
+`docs/fuel_range_rings.md` section 7 at `e04adbf0`; CAP-304). The `FPLALTN`
+and `FPLDESTIDX` rows carry FUELRING4's two amendments (fix-gateway #701,
+AER-8912). Fuel over destination, range and the
+range rings are projected from the last settled stretch of flight, not this
+instant's flow, and the reserve in use is chosen from the flight's rules and
+the sun. Every output comes from the `fuel` plugin, except the flight plan's
+rules and alternate (the flight plan engine) and the map toggle (the panel).
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FUELDEST` (changed) | Fuel over destination, gal: `FUELREM - basis * FPLDESTDIS`, where the basis is the fuel per nm `FUELEST` names. `fail` with NO BASIS, as well as FUELC6's cases | `fuel` plugin |
+| `FUELRNG` (changed) | Range along the present track, nm: `FUELREM / basis` | `fuel` plugin |
+| `FUELEST` | Basis status, `int` bitfield: `0x01` SETTLED (from the last 2 min of settled flight), `0x02` HELD (a settled basis, held while not settled), `0x04` PLANNED (the profile's cruise numbers, before the first settle), `0x08` NO BASIS. Exactly one of the four is set | `fuel` plugin, 1 s, `tol` 2000 |
+| `FUELRSV` | Reserve in use, minutes, `int` | `fuel` plugin, from the profile's three reserves |
+| `FUELRSVSTAT` | Why, `int` bitfield: `0x01` DAY VFR, `0x02` NIGHT VFR, `0x04` IFR, `0x08` PILOT (an `RSV DAY`/`RSV NIGHT` override), `0x10` RULES? (no rules on the plan: the largest reserve set), `0x20` TIME? (no fresh `TIMEZ` or position: night), `0x40` UNSET (the reserve that applies is not set: no reserve ring) | `fuel` plugin |
+| `FUELRSVQ` | Reserve in gallons: `FUELRSV / 60 *` the cruise flow: the profile's before the first settle, the larger of the profile's and the settled basis's after it | `fuel` plugin |
+| `FUELALTN` | Fuel at the alternate via the destination, gal: `FUELDEST - basis * FPLALTNDIS`. `fail` with no alternate; carries `FUELEST`'s state | `fuel` plugin (FUELRING8) |
+| `FUELRNGR<r>` | Ring radius, nm: the still-air range, the basis TAS times the endurance (`FUELREM`, or for r = 2 `FUELREM - FUELRSVQ`, over the basis flow). `r` = 1 (total) or 2 (reserve), a literal | `fuel` plugin |
+| `FUELRNGB<r>` | Ring centre, bearing from the airplane, **true**, deg | `fuel` plugin |
+| `FUELRNGD<r>` | Ring centre, distance from the airplane, nm (the drift over the endurance of the wind held with the basis) | `fuel` plugin. All three `fail` with no wind, no `MAGVAR`, no basis, or (r = 2) a reserve UNSET or no fuel above it; r = 1 also fails whenever r = 2 does (the total ring is never drawn alone); `bad` while the wind is `bad` |
+| `FPLRULES` | Flight rules, `int`: 0 unset, 1 VFR, 2 IFR | flight plan engine, set by `FPLCMD RULES VFR\|IFR` |
+| `FPLALTN` | Alternate airport ident, `str`, empty for none | flight plan engine, set by `FPLCMD ALTN <ident> <lat> <lon>`, removed by a bare `FPLCMD ALTN`: the engine has no navdata, so the panel resolves the ident and sends the position, as a direct-to does (`DTOID`/`DTOLAT`/`DTOLON`) |
+| `FPLALTNLAT`, `FPLALTNLON` | The alternate's position, deg, as sent | flight plan engine; persisted with the plan; `fail` with no alternate |
+| `FPLALTNDIS` | Distance destination to alternate, nm, great circle, from the destination slot to `FPLALTNLAT/LON` | flight plan engine; `fail` with no alternate or no destination slot (`FPLDESTIDX` failed) |
+| `FPLDESTIDX` | Slot index of the destination in the plan, loaded or active (the slot `FPLDESTDIS` measures to), so its position and ident are `FPLfLAT/LON/ID` of that slot | flight plan engine, beside `FPLDESTDIS` (FUELC5); `fail` with no plan, an off-route direct-to, a vector leg, or while the missed is flown |
+| `MAPFUEL` | Map layer toggle for the fuel rings | the panel, under the map-layer-toggle block |
+
+**Frozen decisions** (Bill's ratification of D1-D10 on AER-8789, card
+`1b32c61e`, 2026-12-24): (a) One writer per key, as listed. The display
+never re-derives a basis, a reserve or a ring (section 9, governing rule).
+(b) Reserves are converted to gallons at a cruise flow, never this instant's
+(91.151, 91.167: "normal cruising speed"). (c) Ring centres are **true**
+bearings, because the map draws in true. (d) A ring is published only when
+every input is fresh and a wind is known: no still-air ring, no ring at this
+instant's groundspeed. (e) No alert, threshold, colour or default value belongs
+to this block; the profile's reserves and cruise numbers have no default.
+(f) `FUELCMD` gains `RSV AUTO|DAY|NIGHT`; the override is never persisted and
+clears at the next load, on a RESTORED load, on a restart and on a new
+destination. (g) The total ring
+is never published while the reserve ring is not.
 
 **Engine-out glide reach** -- ratified 2026-12-14 (AER-7991: Bill, D1 to D4 as
 recommended, card `confirmation:glide1:ratify:1`; GLIDE1, AER-7737, pyEfis
@@ -1039,6 +1211,56 @@ the baseline only shrinks. A sixth `HEAD` writer needs its own ruling. (d) Dynon
 datum is recorded as magnetic (`writers.yaml` `HEAD` cell, `dynon`), but nobody
 has checked it against Dynon's serial spec.
 
+**Trim position (`TRIMP`, `TRIMR`, `TRIMY`)** -- meaning ruled 2026-12-25 (Bill,
+in session, promoting TRIMSRC1, fix-gateway #722: "I have no real usable trim
+indication in X-Plane or pyEfis"; its scope makes the keys "a measured position"
+and leaves the sign, the range and what the buttons use to the item; CAP-506).
+Written by fix-gateway #785 (rebuilt from #744). **No FIX key is minted.** The three keys keep their
+names, `float`, `-100` to `100`, `initial` 0, no `tol`
+(fix-gateway `src/fixgw/config/database/trims.yaml`). This block records what
+they mean and who writes them.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `TRIMP` | where the pitch trim is: percent of the travel from neutral to the stop on that side, + nose up | the trim system's position source. On the sim bench, `xplane` (`sim` column): `sim/cockpit2/controls/elevator_trim`, a ratio, times 100 (`src/fixgw/plugins/xplane/trim.py`). On an aircraft, a trim position sensor: CAN-FIX Pitch Trim Control Position (786) through `canfix`, not yet mapped, or an analog input scaled between the measured stops |
+| `TRIMR` | the same for roll, + right wing down | the same: `aileron_trim`; CAN-FIX 787 |
+| `TRIMY` | the same for yaw, + nose right | the same: `rudder_trim`; CAN-FIX 788 |
+
+Readers: pyEfis's trim gauges (`config/includes/trim/*`), and the trim
+indicator to come (TRIMIND1, pyEfis #1019).
+
+**Frozen decisions:** (a) The keys are a measured position, never a request
+(Bill's #722 scope). A trim switch or button is a request and goes on its own
+key. CAN-FIX names one, Trim Switches (258-259, FIX id `TRIMSW`), but it is not
+minted: that is BACKLOG TRIMSW1, waiting on Bill. (b) Percent of travel to the
+stop on that side, as CAN-FIX's Trim Control Position (786-788, -100 to 100).
+100 is the stop, never a fixed angle, so uneven stops each keep their own 100.
+CAN-FIX's Trim Position (898-900, degrees) is a different quantity and does not
+go on these keys. CAN-FIX gives 786-788 no sign; the signs in the table are
+fix-gateway's (#722 asks for "stated sign and range", `doc/trim_keys.md`), and
+a CAN-FIX trim node is mapped to them. (c) A writer holds the keys old while it
+has no fresh measurement, and writes them failed on a value that is not a
+number (#722 scope: "gone old when the sim stops"). The `xplane` writer holds
+them old from start until the sim answers, and after 1 s of silence. (d) One
+writer at a time. `mavlink` with `inner_loop` (FGC1) writes none of them and
+sends none to ArduPlane (`Mav.sendTrims`). Beside a `mavlink` plugin without
+`inner_loop`, the `xplane` writer writes nothing and logs it once.
+
+**Recorded here and not decided:** (e) The `mavlink` plugin's legacy path (no
+`inner_loop`) is still the keys' live writer in `writers.yaml`, and what it
+writes is not the trim: ArduPlane's servo outputs, and in its TRIM mode the
+buttons' last setting, sent to ArduPlane as stick input. Nobody runs it with a
+trim indicator today. It leaves these keys with TRIMSW1, or by its own item.
+(f) Until TRIMSW1, pyEfis's stock trim buttons (`config/databindings/stock.yaml`,
+`config/buttons/trim-*`) still write these keys. Beside the `xplane` writer the
+sim's next reply, within 0.1 s at the shipped `dataref_hz`, replaces a press;
+nothing reaches the sim. The yaw centre button sets `TRIMY` to 1, not 0
+(`stock.yaml:77`). (g) Release order: the names, units and range do not change,
+so a previous pyEfis on any tier reads the sim's trim correctly from a gateway
+with #785. The reverse is the risk: a gateway without #785 never writes the
+keys on the bench, and they read 0 with no flag, which a trim indicator would
+show as neutral. fix-gateway #785 reaches each tier before TRIMIND1 does.
+
 **Commanded turn direction (`FPLTURN`)** -- ratified 2026-11-14 (Bill; minted
 2026-11-13 under the §9 governing rule by AVIONICS as the fix-gateway engine
 owner, AER-4541, QA1 F3; fix-gateway #171). On the KSSF RNAV 28 missed approach the CA climb is followed
@@ -1328,6 +1550,63 @@ in the updater's `status.json`, a file contract between makerplane-data and
 pyEfis (card: "pyefis-data would add an updater block (version, build) to
 status.json").
 
+**Display computer health (`DSPTEMPx`, `DSPFANx`, `DSPSLOWx`, `DSPFANFx`, `DSPHOTx`)**
+-- promoted 2026-12-25 (Bill, in session, on BACKLOG BOX3, fix-gateway#707: "A
+fan outage should be a CAS message if we can detect it."; epic pyEfis#1009, the
+display box; built in fix-gateway#739, AER-8974, `src/fixgw/plugins/host_health/`
+and `database/host_health.yaml`; levels reviewed by Safety and Compliance,
+AER-9001; the levels and wording of the two CAS lines accepted by Bill on card
+33bfdb40 on AER-8974, 2026-12-26).
+
+One set per display computer, *x* in `variables.yaml` (2 shipped: one box for day
+VFR, two for hard IFR). Each display computer's own gateway runs the
+`host_health` plugin with `box: x` and writes only its own set, every 2 s; `tol`
+10000. The shipped preferences enable it with `box: 1`, so the second display
+computer's gateway sets `box: 2`.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `DSPTEMPx` | `float` degC: processor temperature, from the processor's thermal zone (`x86_pkg_temp`, `cpu-thermal`), never the board's (`acpitz`) | The `host_health` plugin on display computer *x* -- **one writer** |
+| `DSPFANx` | `int` RPM: fan speed (hwmon `fan1_input`) | Same |
+| `DSPSLOWx` | `bool`: the processor is slowing itself for heat now. Intel: the `thermal_throttle` counters rose since the last pass. Raspberry Pi: `get_throttled` bit 3 (soft temperature limit), or bits 1-2 without under-voltage (bit 0) | Same |
+| `DSPFANFx` | `bool`: the fan should be turning and has been below `fan_min_rpm` (100) for `fan_delay` (30 s). "Should" is the kernel's drive on the fan (`pwm1` > 0), else `fan_on_temp`, else the processor zone's first active trip point | Same |
+| `DSPHOTx` | `bool`: within `hot_margin` (5 degC) of the temperature where the processor slows itself, or slowing already; clears 3 degC lower. The point is read from the computer (Intel coretemp `temp1_max`; 80 degC on a Raspberry Pi, the firmware's ARM throttle onset), or set by `slow_limit` | Same |
+
+None is persisted. Reader: CAS, `DSPFANFx` and `DSPHOTx` only.
+
+**Frozen decisions:** (a) A computer that cannot report a value writes the key
+with its fail flag, never a good value (#707 scope: "A computer that cannot
+report one of them says so; it never shows a good value"). Neither bench
+computer has a fan speed sensor today (AER-8974 bench read-back). (b) The two
+verdicts, `DSPFANFx` and `DSPHOTx`, are computed in the gateway beside the
+sensors (section 9, governing rule; #707 Architecture line: "the display
+computes nothing"). CAS raises its lines from them by catalogue `value:`
+conditions, which hold only on a valid key, so a missing sensor raises nothing.
+No display reconstructs them. (c) A fan off because the box is cool is not
+commanded and is below its trip point, so it never raises `DSPFANFx`; the delay
+covers spin-up and the kernel's hysteresis (#707 scope: "A delay, so a fan that
+is off because the box is cool does not alarm"). (d) CAS lines (proposed in #707's
+scope; Safety and Compliance agreed the levels, AER-9001; Bill accepted them on
+card 33bfdb40, AER-8974, 2026-12-26): `DISPLAY FAN`, advisory, detail `DISPLAY COMPUTER x`, on
+`DSPFANFx`; `DISPLAY HOT`, caution, same detail, on `DSPHOTx`, held 10 s after
+it clears. (e) Each gateway writes only its own computer's set. The other
+display computer's set reaches it only if relayed, which this record does not
+add (#707 scope names keys "for each display computer", not a relay). (f) The
+plugin reads and never controls the fan (#707 scope: "Out: controlling the
+fan"). (g) Additive only: no existing key changes meaning.
+
+Why a new block and not an existing key: the gateway's only host keys today are
+the UPS hats' battery and power-fail keys (`BAT_*`, `POWER_FAIL`). Nothing
+carries a temperature, fan or slow-down for the computer the gateway runs on,
+and none of those keys is per display computer.
+
+Version skew: additive, so any release order is safe. An older pyEfis reads
+none of these keys; CAS raises the lines in the gateway, so a display of any
+age shows them. An install whose edited `variables.yaml` lacks *x* (the gateway
+does not replace an edited file) logs `Variable x not set` for each key, the
+plugin fails to load and is logged, and CAS refuses the two entries by name;
+the gateway starts and nothing else changes.
+
 **X-Plane's plan back to the glass (the `XFPL` block, `XFACK`, `XFAMSG`; `XFILL` 2)**
 -- ruled 2026-12-11 (Bill promoted FPLX6, fix-gateway #282, "yes, do all three":
 issue comment 7623838470, with the scope in the issue body; maos-workspace
@@ -1602,6 +1881,65 @@ path. So is a compute config without the traffic select (an edited
 `compute.yaml` from before this record, which the gateway does not replace), read
 by a new gateway whose sources write the slots.
 
+**Source selection for attitude and heading, and source comparison
+(`AHRSn*`, `ATTSRC`, `ATTUSED`, `HDGSRC`, `HDGUSED`, `CMPPITCH`, `CMPROLL`,
+`CMPHEAD`, `CMPPOS`)** -- ruled 2026-12-25 (Bill, in an interactive session, card
+`d08f8fa5` on AER-8919, ATTSRC1, fix-gateway #694, taking the record's three
+recommendations; record fix-gateway `doc/attitude_source.md`, section 8; passed by
+Safety and Compliance at `26e3c46b`, fix-gateway #695). **Condition:** the ruling
+holds only with a standby attitude display installed that is independent of the
+gateway, including keeping the autopilot engaged with a caution when it and the
+display share one source. An aircraft without that standby is not covered; its
+selection and alerting need their own ruling. Decision (f) of "Source selection
+for position" puts attitude second; this is that stage, on decisions (a) to (g)
+unchanged.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `AHRSnPITCH`, `AHRSnROLL`, `AHRSnALAT`, `AHRSnROT`, `AHRSnYAW`, `AHRSnALONG`, `AHRSnANORM` (*n* 1-3) | Slot *n*'s attitude-group keys, in the canonical key's units, range and flags | The one attitude source whose config names slot *n* (`ahrs_slot`): **one writer per slot, by configuration** |
+| `AHRSnHEAD` (*n* 1-3) | Slot *n*'s magnetic heading | Same source, or a heading-only unit (the compass puck) in its own slot |
+| `ATTSRC`, `HDGSRC` | `int` 0-3, persisted. 0 automatic; 1-3 pins | The panel and the installation (pilot settings) |
+| `ATTUSED`, `HDGUSED` | `int` 0-3: the slot copied; 0 none yet | compute's attitude and heading selects: **one writer each** |
+| `PITCH`, `ROLL`, `ALAT`, `ROT`, `YAW`, `ALONG`, `ANORM`; `HEAD` | Unchanged meaning; the selected slot's values, flags copied | compute's selects: **one writer each** |
+| `CMPPITCH`, `CMPROLL`, `CMPHEAD`, `CMPPOS` | `int` 0-4, `tol` 1000: 0 none configured, 1 agree, 2 miscompare, 3 unavailable, 4 not independent | compute's comparator stage (`fixgw.compare`): **one writer each** |
+
+**Frozen decisions** (Bill, 2026-12-25, card `d08f8fa5`, under the condition
+above). (b), (e) and the `AP MISCOMPARE` clause of (d) are his three answers (the
+record's Q2, Q1 and Q3). (a), (c), the rest of (d), and (f) are the record's
+design, which those answers rest on and Safety and Compliance passed; they are
+marked as drafting and are the builder's to confirm or bring back, as in "Source
+selection for position".
+- (a) *Drafting.* Heading has its own selector on the attitude slots' numbers.
+- (b) Automatic selection moves away only on the in-use source's own failure
+  flags, never on a miscompare, and only to a slot healthy for the settle
+  window; a slot healthy for less is offered, not taken. It moves back only by
+  the pilot, offered once the returning slot has agreed for the settle time
+  (Q2).
+- (c) *Drafting.* Independence is declared at load, never inferred: `unit`, with
+  the device's own identity winning and one plugin class one unit by default;
+  `simulated` by plugin class, or set one way in config. A dependent pair
+  reports 4, never 1.
+- (d) *Drafting, except the last clause.* One comparison rule (`fixgw.compare`)
+  for this record, FGCMON's `AP MISCOMPARE` and CERT13c, with a threshold row per
+  user. The record's section 5.4 is this record's row. `AP MISCOMPARE` keeps D5's
+  warning at 5 deg on both axes (Q3); moving it would re-rule D5.
+- (e) A miscompare annunciates and selects nothing (Q1). The miscompare is an
+  amber caution naming the axis, unlatched; "compare unavailable" is an advisory;
+  a source change and "AHRS *n* AVAILABLE" are latched advisories; "AP MON NOT
+  INDEPENDENT" is a caution that cannot be acknowledged away; nothing locks the
+  pilot out (Q3, AER-6245).
+- (f) *Drafting.* The verdict keys have a `tol`, a power-up test and an
+  unavailable state. An old verdict is annunciated as unavailable whatever the
+  configuration, so a dead comparator never reads as agreement.
+
+Version skew (drafting): a pyEfis that does not know `ATTUSED` or `CMP*` reads
+the canonical keys as before and shows no comparator. A new pyEfis on an older
+gateway finds `CMP*` absent and shows nothing, never "agree". A database without
+the `AHRSn` block, read by a new gateway, is a startup error naming the missing
+keys, as for position (that record's decision (d) leaves no direct path). `HEAD`
+changes datum for mavlink installations only (true to magnetic, the
+catalogue's), through ATTSRC2.
+
 ## 10. Open problems & risk register
 
 | Item | Risk | Mitigation / note |
@@ -1613,7 +1951,7 @@ by a new gateway whose sources write the slots.
 | Chart / nav-data currency | FAA 56-day cycle | makerplane-data signed packs + on-device updater |
 | pyAvMap Qt mismatch | PyQt5 vs pyEfis PyQt6 | Port engine into the PyQt6 `map` instrument (#50), don't run standalone |
 | Connectivity attack surface | Internet/shore link exposes flight systems | Outbound-only, signed + verified ground-only OTA, auth-gated writes, no listening service (AVI-CON-2/3/4) |
-| SIM/FLIGHT cross-contamination | Sim data treated as real, or sim output reaching real hardware | Explicit interlocked mode + by-mode control/actuator isolation + physically safed actuators (AVI-HIL-1/2/3) |
+| SIM/FLIGHT cross-contamination | Sim data treated as real, or sim output reaching real hardware | Explicit start-time mode, never persisted, with continuous annunciation + sim sources and engine outputs refused by mode + physically safed engine controls (AVI-HIL-1/2/3) |
 | Hub single point of failure | One Pi concentrates the aircraft data | Graceful display degradation; evaluate `rais`/`quorum` redundancy (AVI-CON-5) |
 | WiFi vs wired link reliability | 2.4 GHz AP links drop (observed multi-second blackouts) | Prefer wired Ethernet for the backbone; treat WiFi as opportunistic only |
 
