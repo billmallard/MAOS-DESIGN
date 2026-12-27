@@ -972,6 +972,81 @@ still read (fix-gateway #674). They are configuration, not FIX keys. (4) The
 FHA row AP-7 update, naming ALT and LVL hold and #674, lands in pyEfis
 `docs/safety/fha_avionics_stack.md` (AVIONICS, after the merge).
 
+**Autopilot out-of-trim caution (`ILPEFF`, `APTRIM`)** -- ruled 2026-12-25
+(Bill, in session, flying the Beelink bench: "Yes we need an AP TRIM caution",
+decision D8 of fix-gateway `doc/flight_guidance.md` section 15, recorded on
+fix-gateway #718; the raise limit, Bill's card 1b93767f on AER-8979,
+2026-12-27; the design is that document's section 9.9; built by APTRIM1,
+AER-8979, fix-gateway #740, merged as `47e86bb9`). Mints two keys: the pitch
+effort the inner loop is holding, and the guidance computer's verdict on it,
+which CAS raises its two lines from. On 2026-12-25 the X-Plane SR22 on
+ArduPlane held 53% of its elevator travel nose down for 27 minutes against a
+trim near full nose up; at a gateway restart the autopilot let go and the nose
+went from level to 27 deg up in 0.7 s, with nothing having told the pilot
+(#718).
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `ILPEFF` | `float` % (-100..100), the pitch effort the inner loop is holding: percent of its pitch servo's travel from the servo's trim position, nose up positive, 100 at the end it moves toward; tol 1000; never written by an inner loop that cannot sense it | the inner loop only: `mavlink` with `inner_loop: true`, from ArduPlane's elevator output (the lowest `SERVOn_FUNCTION` 19, `SERVO_OUTPUT_RAW` at 5 Hz) scaled by that output's `MIN`, `TRIM`, `MAX` and `REVERSED`; on an aircraft, the pitch servo's current or link strain on the same scale (FGCDISC). No sim writer: X-Plane's inner loop writes none (item (7) below) |
+| `APTRIM` | `int` (0..2), `AP TRIM`: 0 in trim, or the autopilot off, or no effort ever reported; 1 the autopilot holds nose up (trim nose up); 2 it holds nose down (trim nose down); tol 2000 | the guidance computer only (`guidance`), from `ILPEFF`; CAS raises the caution `AP TRIM` with `TRIM NOSE UP` at 1 and `TRIM NOSE DOWN` at 2 |
+
+**Frozen decisions:** (a) Out-of-trim at an automatic release is sensed and
+annunciated with an `AP TRIM` caution, D8's second answer, not trimmed away by
+an auto-trim servo nor left as a stated unbounded transient (Bill, D8,
+fix-gateway #718, 2026-12-25). (b) The inner loop reports a value and the
+guidance computer holds the thresholds and writes the verdict; CAS raises its
+lines from the verdict and no display reads `ILPEFF`. That is FGCMON's frozen
+decision (e) applied to a new value (Bill, D5, card 94d4ff50, 2026-12-22), as
+`APSPD` (e) applied it (card 09d410a4). Each key has one writer: `ILPEFF` the
+inner loop, `APTRIM` the guidance computer (fix-gateway
+`src/fixgw/database/writers.yaml`, checked by `tools/check_key_writers.py`).
+(c) The raise limit is about 5% of the servo's travel, lowered from 8% because
+a hands-off release at 8% on X-Plane's SR22 pitched the nose 7.5 deg in 4 s,
+past Safety and Compliance's line of 5 deg in 4 s; the build sets 5% (Bill,
+card 1b93767f on AER-8979, 2026-12-27, "Lower to about 5%, re-fly and check
+for nuisance").
+
+Recorded here and not decided: (1) The other numbers are the build's design
+choices: the effort filtered over 3 s, raised once past the limit for 10 s of
+level flight (bank within 10 deg), the hold paused, not restarted, through a
+turn and not counted for 10 s after an engage; once up, the line follows the
+effort on a 0.5 s filter and clears after 1 s inside 2.5%, so it is enough to
+trim by and a gust does not read as trimmed; an effort lost while engaged
+keeps a showing line up. AC 25.1329-1C para 45d(2) asks for thresholds that
+are not a nuisance and names none. They are the guidance plugin's options
+`trim_effort_pct`, `trim_hold_s` and `trim_clear_pct`, with the rest in
+fix-gateway `src/fixgw/plugins/guidance/trim.py`, and FGCDISC sets them again
+on the real servo. The level and wording are Safety and Compliance's review
+(#718's owner line; their review on #740). (2) The scale and sign are the
+controller's own scaled output, nose up positive, so the guidance computer
+never learns a servo's direction or travel (fix-gateway #740,
+`doc/inner_loop_keys.md`). An ArduPlane with no output 19 (elevons, a V-tail)
+writes no `ILPEFF` and logs that there is no `AP TRIM`. (3) The caution
+refuses no mode, disengages nothing and never delays a disconnect (para 45d(4)
+prefers the autopilot engaged out of trim); `APTRIM` is 0 while the autopilot
+is off (#740). (4) `ILPEFF` is in `fixgw.inner_loop.STATE_KEYS` and `APTRIM`
+in the guidance computer's monitor keys, so a database without them turns the
+inner loop and the guidance computer off with a log line naming the key, as
+for the other `IL*` and `AP*` keys; both ship in the included
+`database/inner_loop.yaml` and `database/guidance.yaml` (Architecture on
+AER-9006, 2026-12-25). (5) `ILPEFF` is not a trim or control key: `TRIMP` is
+the trim's measured position (TRIMSRC1, fix-gateway #785, the trim block
+below) and `CTLPTCH` the pilot's pitch control (-1..1); the effort is the
+force the servo holds against them. (6) Not caught (Safety and Compliance's
+review on #740): a release within about 11 to 20 s of a power or trim change,
+or about 20 s of an engage; a standing effort below the limit; a change made
+in a sustained turn, until the rollout; and an inner loop that cannot sense
+its effort. Automatic trim stays out (CAP-506). FHA row AP-10 credits `AP
+TRIM` only where the effort is sensed, and not until FGCDISC's stick-force
+measurement; its update in pyEfis `docs/safety/fha_avionics_stack.md` lands
+after the merge (AVIONICS). (7) Which inner loops write `ILPEFF`: today only
+`mavlink` with `inner_loop: true`. X-Plane's own inner loop on the attitude
+bench path (fix-gateway `src/fixgw/plugins/xplane/inner.py`, ATTX1 #771;
+the seam D9/ATTSEAM1, #777) writes the other `IL*` keys as the sim writer but
+no `ILPEFF`, so on that path `APTRIM` stays 0 and there is no `AP TRIM`. A
+provider that can sense its effort writes `ILPEFF` on this key's scale; one
+that cannot writes none.
+
 **COM radio requests (`COMSTDFREQSETn`, `COMCMDn`)** -- writers recorded
 2026-12-05 (AVIONICS on AER-7362, applying "Writers by class" above; fix-gateway
 #412, pyEfis #752). **No FIX key is minted or changed**: both keys are in
