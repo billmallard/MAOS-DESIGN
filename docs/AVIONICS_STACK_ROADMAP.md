@@ -988,7 +988,7 @@ has checked it against Dynon's serial spec.
 in session, promoting TRIMSRC1, fix-gateway #722: "I have no real usable trim
 indication in X-Plane or pyEfis"; its scope makes the keys "a measured position"
 and leaves the sign, the range and what the buttons use to the item; CAP-506).
-Written by fix-gateway #744. **No FIX key is minted.** The three keys keep their
+Written by fix-gateway #785 (rebuilt from #744). **No FIX key is minted.** The three keys keep their
 names, `float`, `-100` to `100`, `initial` 0, no `tol`
 (fix-gateway `src/fixgw/config/database/trims.yaml`). This block records what
 they mean and who writes them.
@@ -1030,9 +1030,9 @@ sim's next reply, within 0.1 s at the shipped `dataref_hz`, replaces a press;
 nothing reaches the sim. The yaw centre button sets `TRIMY` to 1, not 0
 (`stock.yaml:77`). (g) Release order: the names, units and range do not change,
 so a previous pyEfis on any tier reads the sim's trim correctly from a gateway
-with #744. The reverse is the risk: a gateway without #744 never writes the
+with #785. The reverse is the risk: a gateway without #785 never writes the
 keys on the bench, and they read 0 with no flag, which a trim indicator would
-show as neutral. fix-gateway #744 reaches each tier before TRIMIND1 does.
+show as neutral. fix-gateway #785 reaches each tier before TRIMIND1 does.
 
 **Commanded turn direction (`FPLTURN`)** -- ratified 2026-11-14 (Bill; minted
 2026-11-13 under the §9 governing rule by AVIONICS as the fix-gateway engine
