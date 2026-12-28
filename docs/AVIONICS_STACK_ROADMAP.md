@@ -1130,8 +1130,11 @@ plugs in to that provider to bring its own independent monitoring pattern to the
 table"; ILMON1 promoted with its scope the same day, "promote ILMON1 and
 ILMON2", #820; the engage default, in session, relayed on #820 the same day,
 "engage and say so would be my reaction until proven otherwise. The FAA might
-disagree."; the design is fix-gateway `doc/flight_guidance.md` section 9.13;
-built by ILMON1, AER-9300, fix-gateway #843). Mints one key, internal to the
+disagree."; the two refusals and the held heights, Bill's answers to the AER-9300
+card, 2026-12-28, "Refuse it" (no bounds or limits), "Refuse it too" (no own
+attitude), "Hold until the early caution is measured" (the Soft IFR heights);
+the design is fix-gateway `doc/flight_guidance.md` section 9.13; built by
+ILMON1, AER-9300, fix-gateway #843). Mints one key, internal to the
 autopilot: what an inner-loop provider declares of its own monitoring, which the
 guidance computer holds against the installation's monitoring tier at engage.
 
@@ -1157,11 +1160,22 @@ must not go with it; and the guidance computer reads a provider in another
 process, the box over netfix, only from the bus, never from its class (the
 inner-loop block's ILOOP2 item (1)). (c) One writer per installation, the
 holder of the inner-loop claim, as for every `IL*` state key (the inner-loop
-block's frozen decision (b), D1, fix-gateway #619). (d) At engage the guidance
-computer engages whatever is declared and says what the tier is short; nothing
-in this block refuses an engage (Bill's engage default, above). The refusal of
-the inner-loop independence check, "Monitor not independent" (`doc/flight_guidance.md`
-7.2, AC 23.1311-1C para 8.3.2), is unchanged by `ILMON` until Bill rules.
+block's frozen decision (b), D1, fix-gateway #619). (d) At engage, on an axis
+flown at attitude level, the guidance computer refuses `AP` and `LVL` before it
+sends `ENG` in two cases (Bill's AER-9300 answers, above;
+`Guidance._contract_refusal`): a provider that declares no `BOUNDS` or no
+`LIMITS`, with "Inner loop has no bounds or limits" (or the one it lacks); and
+one that declares both but no `OWNATT`, with "Monitor not independent: inner
+loop attitude not its own". The second is the refusal of the inner-loop
+independence check (`doc/flight_guidance.md` 7.2, AC 23.1311-1C para 8.3.2)
+extended to a provider that reads the display's AHRS off the bus; 7.2's writer
+check stays beside it. (e) Both are waived only for a simulator's provider,
+`SIMULATOR` on the holder of the inner-loop keys (`_sim_inner`); never the
+config's `monitoring_tier: sim`, and never the bus word `SIM`. There is no
+fallback to target level: the attitude-level providers hold their targets as
+bounds and do not fly them, so the whole `AP` or `LVL` is refused (9.13). (f)
+Every other shortfall engages, and is said once on `APMSG` (Bill's engage
+default, above). Target level is not refused for anything `ILMON` declares.
 
 Recorded here and not decided: (1) **The vocabulary.** The seven words and
 their meanings are ILMON1's design (`doc/flight_guidance.md` 9.13), from the
@@ -1181,13 +1195,22 @@ guidance plugin's option `monitoring_tier` (`sim | soft_ifr | hard_ifr`,
 `soft_ifr` when absent, any other value stops the start), set once for the
 installation and never in flight. What each tier asks (Soft IFR: `BOUNDS` and
 `LIMITS` on an axis at attitude level; Hard IFR: those and `OWNATT`, `OWNADC`,
-`INERTIALV` and a second lane), the `APMSG` wording and the minimum use heights
-per tier are ILMON1's proposals for Bill (cards on AER-9300); the tier names are
-the personas' and the inverted order is Bill's (#820). No lane key exists, so a
-Hard IFR installation is always said to be short of its second lane until
-CERT13b to CERT13e build one. (4) **The one proposed refusal**, an axis at
-attitude level on a provider that declares neither `BOUNDS` nor `LIMITS`,
-outside Sim, is not built, and waits for Bill's answer on AER-9300. (5) **What
+`INERTIALV` and a second lane) and the `APMSG` wording of what engages short
+are ILMON1's design; the tier names are the personas' and the inverted order is
+Bill's (#820). No lane key exists, so a Hard IFR installation is always said to
+be short of its second lane until CERT13b to CERT13e build one. **The minimum
+use heights per tier are held** (Bill's AER-9300 answer, above): 9.13 keeps the
+measured table (`doc/evidence/ilmon1/tier_loss.md`) as the basis and marks it
+not published, and no height is a limitation until APMON1's early caution
+(fix-gateway #815) is measured, the script re-runs from it, and Bill rules on
+the figures again. (4) **What the refusals cost.** The refusals are ruled
+(frozen decisions (d) and (e)); their wording, the waiver by `SIMULATOR` and the
+no-fallback rule are ILMON1's design in 9.13. Their cost: no shipped aircraft configuration (`xplane_inner`
+is a simulator's; ArduPlane flies targets, and with `ahrs` on 7.2 already
+refuses it). The box (`ilbox`), over netfix with no `SIMULATOR` and
+declaring only `SIM`, can no longer fly attitude level on the bench until its
+core holds 9.11's item 1 (ILBOUND1) and the vertical-speed limit (VSLIM1) and it
+declares them. (5) **What
 each shipped provider declares**: `xplane_inner` `BOUNDS,LIMITS,INERTIALV,SIM`;
 `ilbox` `SIM` (its core lacks 9.11's item 1, ILBOUND1, and the vertical-speed
 limit, VSLIM1); the MAVLink role `OWNATT,OWNADC`, and nothing with the plugin's
@@ -1200,9 +1223,12 @@ says its own loss on `ILMSG`.
 
 Version skew: every reader and writer of `ILMON` is in fix-gateway, so it
 releases as one unit and needs no release order across repos. A guidance
-computer from before the key ignores it. A newer one beside a provider that
-writes none (an older build, or a third party's that does not know the key)
-reads nothing declared and says what the tier is short, and engages as before.
+computer from before the key ignores it, and engages as it did. A newer one
+beside a provider that writes none (an older build, or a third party's that
+does not know the key) reads nothing declared: on an axis flown at attitude
+level it refuses `AP` and `LVL` (frozen decision (d)), unless that provider is a
+simulator's in this process; at target level it engages as before and says
+what the tier is short.
 `ILMON` is in `fixgw.inner_loop.STATE_KEYS`, so a database without it turns
 each inner loop off at start with a log line naming the key, as for `ILPEFF`
 (the trim block's item (4)); and the box over netfix does not open against a
