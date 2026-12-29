@@ -1164,9 +1164,10 @@ block's frozen decision (b), D1, fix-gateway #619). (d) At engage, on an axis
 flown at attitude level, the guidance computer refuses `AP` and `LVL` before it
 sends `ENG` in two cases (Bill's AER-9300 answers, above;
 `Guidance._contract_refusal`): a provider that declares no `BOUNDS` or no
-`LIMITS`, with "Inner loop has no bounds or limits" (or the one it lacks); and
-one that declares both but no `OWNATT`, with "Monitor not independent: inner
-loop attitude not its own". The second is the refusal of the inner-loop
+`LIMITS`, with "AP refused: servo controller has no limits of its own" ("LVL
+refused: ..." on an `LVL` press; which word is missing is logged); and one that
+declares both but no `OWNATT`, with "AP refused: servo controller has no
+attitude sensor of its own". The second is the refusal of the inner-loop
 independence check (`doc/flight_guidance.md` 7.2, AC 23.1311-1C para 8.3.2)
 extended to a provider that reads the display's AHRS off the bus; 7.2's writer
 check stays beside it. (e) Both are waived only for a simulator's provider,
@@ -1187,7 +1188,8 @@ conformance suite (fix-gateway #821). (2) **`SIM` grants nothing.** The
 simulator waiver of the independence check stays on the `SIMULATOR` class
 attribute, tied to the register by `tests/arch/test_simulator_exemption.py`; a
 word on the bus could be written by anything, so the waiver never reads it.
-`SIM` only lets the Sim tier say "inner loop not a simulator's". "This provider
+`SIM` only lets the Sim tier say "AP on: config says simulator, servo
+controller is real". "This provider
 is a simulator's" therefore has two homes, the class attribute and the word,
 by design: the box declares `SIM` and has no `SIMULATOR`, since its class is
 in another process. (3) **The tiers**, Sim, Soft IFR and Hard IFR, are the
@@ -1195,17 +1197,21 @@ guidance plugin's option `monitoring_tier` (`sim | soft_ifr | hard_ifr`,
 `soft_ifr` when absent, any other value stops the start), set once for the
 installation and never in flight. What each tier asks (Soft IFR: `BOUNDS` and
 `LIMITS` on an axis at attitude level; Hard IFR: those and `OWNATT`, `OWNADC`,
-`INERTIALV` and a second lane) and the `APMSG` wording of what engages short
-are ILMON1's design; the tier names are the personas' and the inverted order is
+`INERTIALV` and a second lane) are ILMON1's design; the `APMSG` wording of
+what engages short is in plain words, with no "inner loop", "lane" or "tier" on
+the message line (Bill, AER-9326, 2026-12-29): "AP on: servo controller has no
+limits of its own" for a simulator's provider without them, and "AP on, not Hard
+IFR equipped: no backup computer, ..." for a Hard IFR installation short; the tier names are the personas' and the inverted order is
 Bill's (#820). No lane key exists, so a Hard IFR installation is always said to
-be short of its second lane until CERT13b to CERT13e build one. **The minimum
+have no backup computer until CERT13b to CERT13e build one. **The minimum
 use heights per tier are held** (Bill's AER-9300 answer, above): 9.13 keeps the
 measured table (`doc/evidence/ilmon1/tier_loss.md`) as the basis and marks it
 not published, and no height is a limitation until APMON1's early caution
 (fix-gateway #815) is measured, the script re-runs from it, and Bill rules on
 the figures again. (4) **What the refusals cost.** The refusals are ruled
-(frozen decisions (d) and (e)); their wording, the waiver by `SIMULATOR` and the
-no-fallback rule are ILMON1's design in 9.13. Their cost: no shipped aircraft configuration (`xplane_inner`
+(frozen decisions (d) and (e)), and their wording is plain words (Bill,
+AER-9326, 2026-12-29); the waiver by `SIMULATOR` and the no-fallback rule are
+ILMON1's design in 9.13. Their cost: no shipped aircraft configuration (`xplane_inner`
 is a simulator's; ArduPlane flies targets, and with `ahrs` on 7.2 already
 refuses it). The box (`ilbox`), over netfix with no `SIMULATOR` and
 declaring only `SIM`, can no longer fly attitude level on the bench until its
