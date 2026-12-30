@@ -1130,6 +1130,125 @@ no `ILPEFF`, so on that path `APTRIM` stays 0 and there is no `AP TRIM`. A
 provider that can sense its effort writes `ILPEFF` on this key's scale; one
 that cannot writes none.
 
+**Provider monitoring declaration (`ILMON`)** -- recorded 2026-12-28 (Bill: the
+provider as an interface that brings its own monitoring, fix-gateway #820,
+2026-12-28, "I'm thinking like a Java 'Interface' is a contract we implement
+where we expect certain things to be in place ... we expect (require?) code that
+plugs in to that provider to bring its own independent monitoring pattern to the
+table"; ILMON1 promoted with its scope the same day, "promote ILMON1 and
+ILMON2", #820; the engage default, in session, relayed on #820 the same day,
+"engage and say so would be my reaction until proven otherwise. The FAA might
+disagree."; the two refusals and the held heights, Bill's answers to the AER-9300
+card, 2026-12-28, "Refuse it" (no bounds or limits), "Refuse it too" (no own
+attitude), "Hold until the early caution is measured" (the Soft IFR heights);
+the design is fix-gateway `doc/flight_guidance.md` section 9.13; built by
+ILMON1, AER-9300, fix-gateway #843). Mints one key, internal to the
+autopilot: what an inner-loop provider declares of its own monitoring, which the
+guidance computer holds against the installation's monitoring tier at engage.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `ILMON` | `str`, what the inner loop brings of its own monitoring, comma-separated from `BOUNDS,LIMITS,OWNATT,OWNADC,OWNSTATIC,INERTIALV,SIM` (`fixgw.inner_loop.MON`), or `""`; tol 2000 | the inner loop only, the writers of `ILCAPS`: `mavlink` with `inner_loop: true` live; `xplane` (`xplane_inner`) and `ilbox` in the simulator (the inner-loop block's ILOOP2 amendment). Reader: `guidance`, optional: held against the tier at each `AP` or `LVL` engage, what is short said once on `APMSG`; invalid, absent or a word outside the vocabulary credits nothing (`fixgw.inner_loop.declared`) |
+
+**Frozen decisions:** (a) A provider declares on the bus what monitoring it
+brings, as a contract it implements; the guidance computer's own monitors are
+not the whole of it (Bill, fix-gateway #820, 2026-12-28, above). (b) The
+declaration is a key of its own, not words in `ILCAPS`. ILMON1's promoted scope
+left the form to Architecture as a 9.1 amendment ("A new `ILCAPS` word is a
+FIX-key contract change, so it is a 9.1 amendment and Architecture's ruling",
+#820, promoted 2026-12-28); Architecture ruled for the key on AER-9310 and
+fix-gateway #843, 2026-12-28. The reasons, on fix-gateway `dev` at `31cedbb7`:
+`ILCAPS` says what a provider flies, and is parsed for the levels and for
+`APCAPS` (`src/fixgw/plugins/guidance/computer.py` `_pick_levels`, `_caps`);
+words in it would change an existing key's vocabulary under its name, where a
+new key leaves every release of every `ILCAPS` reader as it was; the providers
+write `ILCAPS` `""` while their feed is not fresh (`src/fixgw/plugins/xplane/inner.py`,
+`src/fixgw/ilbox/host.py`), and a declaration of what the provider is built with
+must not go with it; and the guidance computer reads a provider in another
+process, the box over netfix, only from the bus, never from its class (the
+inner-loop block's ILOOP2 item (1)). (c) One writer per installation, the
+holder of the inner-loop claim, as for every `IL*` state key (the inner-loop
+block's frozen decision (b), D1, fix-gateway #619). (d) At engage, on an axis
+flown at attitude level, the guidance computer refuses `AP` and `LVL` before it
+sends `ENG` in two cases (Bill's AER-9300 answers, above;
+`Guidance._contract_refusal`): a provider that declares no `BOUNDS` or no
+`LIMITS`, with "AP refused: servo controller has no limits of its own" ("LVL
+refused: ..." on an `LVL` press; which word is missing is logged); and one that
+declares both but no `OWNATT`, with "AP refused: servo controller has no
+attitude sensor of its own". The second is the refusal of the inner-loop
+independence check (`doc/flight_guidance.md` 7.2, AC 23.1311-1C para 8.3.2)
+extended to a provider that reads the display's AHRS off the bus; 7.2's writer
+check stays beside it. (e) Both are waived only for a simulator's provider,
+`SIMULATOR` on the holder of the inner-loop keys (`_sim_inner`); never the
+config's `monitoring_tier: sim`, and never the bus word `SIM`. There is no
+fallback to target level: the attitude-level providers hold their targets as
+bounds and do not fly them, so the whole `AP` or `LVL` is refused (9.13). (f)
+Every other shortfall engages, and is said once on `APMSG` (Bill's engage
+default, above). Target level is not refused for anything `ILMON` declares.
+
+Recorded here and not decided: (1) **The vocabulary.** The seven words and
+their meanings are ILMON1's design (`doc/flight_guidance.md` 9.13), from the
+questions Bill raised on #820 (2026-12-28: his own attitude sensor, air data's
+transducer and static source apart, an inertial or GPS rate as the dissimilar
+check); he raised them and has not ruled the list. A word is declared only when
+the provider does all of it, and proving a declaration true is ILMON2's
+conformance suite (fix-gateway #821). (2) **`SIM` grants nothing.** The
+simulator waiver of the independence check stays on the `SIMULATOR` class
+attribute, tied to the register by `tests/arch/test_simulator_exemption.py`; a
+word on the bus could be written by anything, so the waiver never reads it.
+`SIM` only lets the Sim tier say "AP on: config says simulator, servo
+controller is real". "This provider
+is a simulator's" therefore has two homes, the class attribute and the word,
+by design: the box declares `SIM` and has no `SIMULATOR`, since its class is
+in another process. (3) **The tiers**, Sim, Soft IFR and Hard IFR, are the
+guidance plugin's option `monitoring_tier` (`sim | soft_ifr | hard_ifr`,
+`soft_ifr` when absent, any other value stops the start), set once for the
+installation and never in flight. What each tier asks (Soft IFR: `BOUNDS` and
+`LIMITS` on an axis at attitude level; Hard IFR: those and `OWNATT`, `OWNADC`,
+`INERTIALV` and a second lane) are ILMON1's design; the `APMSG` wording of
+what engages short is in plain words, with no "inner loop", "lane" or "tier" on
+the message line (Bill, AER-9326, 2026-12-29): "AP on: servo controller has no
+limits of its own" for a simulator's provider without them, and "AP on, not Hard
+IFR equipped: no backup computer, ..." for a Hard IFR installation short; the tier names are the personas' and the inverted order is
+Bill's (#820). No lane key exists, so a Hard IFR installation is always said to
+have no backup computer until CERT13b to CERT13e build one. **The minimum
+use heights per tier are held** (Bill's AER-9300 answer, above): 9.13 keeps the
+measured table (`doc/evidence/ilmon1/tier_loss.md`) as the basis and marks it
+not published, and no height is a limitation until APMON1's early caution
+(fix-gateway #815) is measured, the script re-runs from it, and Bill rules on
+the figures again. (4) **What the refusals cost.** The refusals are ruled
+(frozen decisions (d) and (e)), and their wording is plain words (Bill,
+AER-9326, 2026-12-29); the waiver by `SIMULATOR` and the no-fallback rule are
+ILMON1's design in 9.13. Their cost: no shipped aircraft configuration (`xplane_inner`
+is a simulator's; ArduPlane flies targets, and with `ahrs` on 7.2 already
+refuses it). The box (`ilbox`), over netfix with no `SIMULATOR` and
+declaring only `SIM`, can no longer fly attitude level on the bench until its
+core holds 9.11's item 1 (ILBOUND1) and the vertical-speed limit (VSLIM1) and it
+declares them. (5) **What
+each shipped provider declares**: `xplane_inner` `BOUNDS,LIMITS,INERTIALV,SIM`;
+`ilbox` `SIM` (its core lacks 9.11's item 1, ILBOUND1, and the vertical-speed
+limit, VSLIM1); the MAVLink role `OWNATT,OWNADC`, and nothing with the plugin's
+`ahrs` option on, since its attitude and air data are then the display's; the
+stand-ins in tests. Each is a class constant, `MON_WORDS`, true of the provider
+as built. (6) **Judged at engage only.** A provider whose monitoring changes in
+flight is held to the tier again at the next engage; a change on an engaged
+axis is neither a disconnect nor said by the guidance computer. The provider
+says its own loss on `ILMSG`.
+
+Version skew: every reader and writer of `ILMON` is in fix-gateway, so it
+releases as one unit and needs no release order across repos. A guidance
+computer from before the key ignores it, and engages as it did. A newer one
+beside a provider that writes none (an older build, or a third party's that
+does not know the key) reads nothing declared: on an axis flown at attitude
+level it refuses `AP` and `LVL` (frozen decision (d)), unless that provider is a
+simulator's in this process; at target level it engages as before and says
+what the tier is short.
+`ILMON` is in `fixgw.inner_loop.STATE_KEYS`, so a database without it turns
+each inner loop off at start with a log line naming the key, as for `ILPEFF`
+(the trim block's item (4)); and the box over netfix does not open against a
+gateway whose database lacks it (`src/fixgw/ilbox/__main__.py`), so the gateway
+moves first. The key ships in the included `database/inner_loop.yaml`.
+
 **COM radio requests (`COMSTDFREQSETn`, `COMCMDn`)** -- writers recorded
 2026-12-05 (AVIONICS on AER-7362, applying "Writers by class" above; fix-gateway
 #412, pyEfis #752). **No FIX key is minted or changed**: both keys are in
