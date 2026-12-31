@@ -44,7 +44,7 @@ The stack is **source-pluggable around a single normalized data bus**. `fix-gate
 | **pyEfis** | Display: PFD, EMS, SVS; MFD to come | `makerplane/pyEfis` (fork `billmallard`) | PyQt6 | Active; SVS upstream PR #274 (CI green); MFD milestone open (#48–#56) |
 | **fix-gateway** | The FIX bus + source plugins + recorder | `makerplane/fix-gateway` | Python | Active; plugins: `stratux`, `garmin_gnx375`, `xplane`, `compute`, `data_recorder`/`data_playback` |
 | **OnSpeed-Gen2** | AOA + pitot-static + AHRS computer | `onspeed/OnSpeed-Gen2` | C++/Arduino | Flying; emits 10 Hz `ONSPEED` serial; FIX bridge TODO |
-| **Stratux** | GPS, ADS-B In (traffic/weather), AHRS | companion HW + `stratux` plugin | — | GPS+AHRS decoded; runs over wired Ethernet to the hub; traffic/weather decode TODO |
+| **Stratux** | GPS, ADS-B In (traffic/weather), AHRS | companion HW + `stratux` plugin | — | GPS+AHRS decoded; runs over wired Ethernet to a lane's gateway; traffic/weather decode TODO |
 | **GNX-375** | Certified IFR GPS nav, ADS-B Out, Mode S transponder | COTS (Garmin) | — | Wired NMEA nav works; Connext (attitude/traffic) blocked (heartbeat only) |
 | **MGL V16** | Com radio | COTS + pyEfis Radio screen | — | Control UI in progress (WIP) |
 | **Magnetometer** | Magnetic heading | MAOS project ("Smart Puck", CAN-FIX) | — | **Not started / the gap** |
@@ -103,7 +103,7 @@ Sequencing favors completing primary sensing before situational-awareness featur
 - Environmental control (cabin thermal + pressurization), electric propulsion, ICE/generator, and HV battery management onto the same bus — full treatment in §6.
 
 **Phase 6 — Connected aircraft / ground systems** *(ground-side; gated by the flight stack being self-contained first)*
-- Dedicated **hub Pi** as the aircraft data concentrator; **maintenance Ethernet port**; **unified flight-data logging** over the FIX key DB; **shore-link telemetry** (push) on the makerplane-data backend; fleet analytics / trend & exceedance alerts / audit; signed ground-only OTA. Full treatment + safety guardrails in §7.
+- No dedicated hub: each display box runs its own gateway and is one lane (CERT13), and the ground-side jobs below run on the lanes (Bill, 2026-12-27, AER-9091). **Maintenance Ethernet port**; **unified flight-data logging** over the FIX key DB; **shore-link telemetry** (push) on the makerplane-data backend; fleet analytics / trend & exceedance alerts / audit; signed ground-only OTA. Full treatment + safety guardrails in §7.
 
 **Cross-cutting — Hardware-in-the-loop / digital twin (iron bird)**
 - Not a phase but a **verification capability used throughout**: source-select X-Plane in place of real sensors so the real cockpit hardware "flies" the sim. Stand it up early (the `xplane` plugin exists) and use it to verify each phase on the bench before flight. Full treatment + safety interlocks in §8.
@@ -141,9 +141,9 @@ The MAOS-ECS, MAOS-MOTOR, and MAOS-ICE requirements already specify **normalized
 
 The FIX key database is the single normalized model of aircraft state. Three ground-side capabilities ride on that one model without new flight architecture: a **maintenance port**, a **unified logger**, and a **shore link** to the cloud.
 
-**Transport split (validated).** The stack mixes transports natively at the gateway: the Stratux now feeds the hub over **wired Ethernet/UDP** (rock-solid: ~31 pkt/s, 0 dropouts vs. the WiFi link's multi-second blackouts), while distributed sensors/actuators stay on **CAN-FIX** (power-on-connector, deterministic priority, cheap nodes, linear bus). Ethernet for computer-class + high-bandwidth nodes (displays, ADS-B/traffic/weather, maps, updates); CAN-FIX for distributed sensing/control. The gateway bridges the two domains. Use ruggedized Ethernet (e.g. M12 X-coded) for the panel/backbone runs.
+**Transport split (validated).** The stack mixes transports natively at the gateway: the Stratux now feeds the gateway over **wired Ethernet/UDP** (rock-solid: ~31 pkt/s, 0 dropouts vs. the WiFi link's multi-second blackouts), while distributed sensors/actuators stay on **CAN-FIX** (power-on-connector, deterministic priority, cheap nodes, linear bus). Ethernet for computer-class + high-bandwidth nodes (displays, ADS-B/traffic/weather, maps, updates); CAN-FIX for distributed sensing/control. The gateway bridges the two domains. Use ruggedized Ethernet (e.g. M12 X-coded) for the panel/backbone runs.
 
-**Hub Pi (dedicated).** In production, split roles: a headless **hub Pi** = data concentrator (CAN-FIX↔Ethernet bridge + recorder + ground link); pyEfis **display(s)** are clients of it. A display fault then cannot take down the data hub, and the hub stays minimal/hardenable.
+**No dedicated hub** (Bill, 2026-12-27, AER-9091). Each display box runs its own gateway and is one lane (CERT13); the recorder and the ground link run on the lanes. The headless hub Pi this section used to specify is retired, and its jobs moved: the CAN-FIX↔Ethernet bridge into each display box's gateway; the recorder into each lane's gateway (`data_recorder` runs there already); the ground link and maintenance port onto port B, ground-only, with AVI-CON-2 and AVI-CON-4 unchanged and read-only in flight. With two lanes port B carries the lane-to-lane link, so maintenance is wifi on the ground. On a day-VFR panel the hub added a box, a feed and one cable carrying all flight data for nothing; with two lanes it was the common cause the lanes exist to remove. Reasoning and the cable plan: `docs/BOX1_BOXES_AND_CABLES.md` section 6.
 
 **Unified logging.** `fix-gateway` already ships `data_recorder`/`data_playback`. Every key — from CAN-FIX *or* IP sources — is recordable and replayable, giving one log of the entire aircraft (not per-device logs). Replay doubles as a ground-test and incident-reconstruction tool, and as the regression input for HIL (§8). Manage storage off the boot SD (USB SSD or RAM ring buffer; rotate; prune after upload).
 
@@ -156,7 +156,7 @@ The FIX key database is the single normalized model of aircraft state. Three gro
 - **AVI-CON-2** — The ground link *shall* be outbound-initiated only (device pulls/pushes); the aircraft *shall not* run an internet-reachable listening service. The cloud "sees" the aircraft because the aircraft sent data up.
 - **AVI-CON-3** — The cloud *shall not* command flight behavior. Updates *shall* be signed, verified on-device, applied on the ground only, and rollback-capable (reuse the config-pull pattern).
 - **AVI-CON-4** — Every write/config path — including the CAN-FIX Node-Config-Set channel — *shall* be authenticated and interlocked to a ground/maintenance mode.
-- **AVI-CON-5** — Hub availability *shall* degrade gracefully (displays remain sane if the hub drops); evaluate `rais`/`quorum` redundancy for the hub role.
+- **AVI-CON-5** — Lane availability *shall* degrade gracefully: if one lane drops, the other lane *shall* remain sane and keep its display (Bill, 2026-12-27, AER-9091). Evaluate `rais`/`quorum` redundancy across the lanes.
 - **AVI-CON-6** — Define flight-data ownership and consent for fleet telemetry (the Config-Manager account model is the identity basis).
 
 ## 8. Hardware-in-the-loop & the digital twin (iron bird)
@@ -2174,7 +2174,7 @@ catalogue's), through ATTSRC2.
 | pyAvMap Qt mismatch | PyQt5 vs pyEfis PyQt6 | Port engine into the PyQt6 `map` instrument (#50), don't run standalone |
 | Connectivity attack surface | Internet/shore link exposes flight systems | Outbound-only, signed + verified ground-only OTA, auth-gated writes, no listening service (AVI-CON-2/3/4) |
 | SIM/FLIGHT cross-contamination | Sim data treated as real, or sim output reaching real hardware | Explicit start-time mode, never persisted, with continuous annunciation + sim sources and engine outputs refused by mode + physically safed engine controls (AVI-HIL-1/2/3) |
-| Hub single point of failure | One Pi concentrates the aircraft data | Graceful display degradation; evaluate `rais`/`quorum` redundancy (AVI-CON-5) |
+| Lane common cause | The two lanes still share the CAN-FIX trunk, the lane-to-lane link and, with option R, the remote knob, so one fault there reaches both. The dedicated hub this row used to name is retired (Bill, 2026-12-27, AER-9091) | Each lane keeps its own sensors and Ethernet link; a lane drop leaves the other lane sane (AVI-CON-5); `quorum` leadership, with both lanes leading until quorum fix L4 lands (`docs/BOX1_BOXES_AND_CABLES.md` section 5) |
 | WiFi vs wired link reliability | 2.4 GHz AP links drop (observed multi-second blackouts) | Prefer wired Ethernet for the backbone; treat WiFi as opportunistic only |
 
 ## 11. Next step for this document
