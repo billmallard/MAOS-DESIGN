@@ -673,6 +673,56 @@ airports only, nearest first. The engine does not filter on runway length; the
 display dims short runways (NRSTRWY1's rule: dim, never hide). (f) No alert,
 threshold, colour or default value belongs to this block.
 
+**Terrain alerting** -- ratified 2026-12-31, card 56b5d8c2 (AER-9583) (TAWS1,
+AER-8686, pyEfis `docs/terrain_alerting.md` section 3; TAWS2, fix-gateway#876,
+`doc/terrain_alert_spike.md`; D1 to D13 approved by Bill as TAWS2 recommended,
+card `confirmation:882:taws2-decisions:1` on AER-9545, 2026-12-31; TERR2,
+fix-gateway#883, AER-9583; CAP-405). Changed from the brief's section 3 by
+Architecture's review on AER-9591: `TERRDSNK` left out (D8), the `0x400` NEAR
+RUNWAY bit added (D6), and `TERRINH` given one writer. Forward-looking terrain
+alerts, descent-rate alerts, premature-descent alerts and the altitude callout,
+computed by one leader-only fix-gateway plugin, `terrain_alert`, from `TALT`,
+`VS`, position and the terrain and airport packs. The displays draw and sound
+them; they compute nothing. Thresholds, look-ahead times, phrase texts and
+colours are plugin configuration and Bill's decisions, not keys. Every key is
+new: no existing key changes meaning, so no release order applies.
+
+| Key | Meaning | Writer |
+|---|---|---|
+| `TERRSTAT` | Status bitfield, `int`, `0..2047`. `0x01` NO POSITION (`LAT`, `LONG`, `TRACK` or `GS` not fresh), `0x02` NO HEIGHT (`TALT` not fresh), `0x04` POOR ACCURACY (`GPS_ACCURACY_HORIZ` above the limit), `0x08` NO VS (Mode 1 only), `0x10` NO TERRAIN (unknown terrain in the search area), `0x20` NO AIRPORTS, `0x40` NO OBSTACLES, `0x80` INHIBITED (`TERRINH` set), `0x100` ON GROUND (not yet airborne this run), `0x200` TEST, `0x400` NEAR RUNWAY (FLTA off within the near-runway distance of a usable threshold in the takeoff or landing phase, D6). Rewritten every tick, `tol` 3000 | `terrain_alert` only |
+| `TERRFLTA` | Forward-looking terrain (and obstacle, by D9) alert: 0 none, 1 caution, 2 warning | `terrain_alert` only |
+| `TERRSINK` | Excessive descent rate (Mode 1): 0, 1 ("Sink Rate"), 2 ("Pull-Up"). Written only once D5 gives Mode 1 a source | `terrain_alert` only |
+| `TERRPDA` | Premature descent: 0, 1 ("Too Low") | `terrain_alert` only |
+| `TERRVOICE` | The phrase id that should be sounding now, 0 none; resolved by the internal priority | `terrain_alert` only |
+| `TERRCALL` | The last callout's phrase id (for example 500) | `terrain_alert` only |
+| `TERRCALLSEQ` | Bumped once per callout, written after `TERRCALL`; starts above any value on the bus | `terrain_alert` only |
+| `TERRPHASE` | 0 unknown, 1 takeoff, 2 cruise, 3 landing | `terrain_alert` only |
+| `TERRBRG`, `TERRDIS` | True bearing and distance, nm, to the cell behind the highest `TERRFLTA` alert, for the display to mark it (D11); `fail` when there is none | `terrain_alert` only |
+| `TERRINH` | Pilot inhibit of FLTA and PDA, `bool`, initial `false`, `tol` 0. Clear at every gateway start because the database starts it `false` and nothing persists it | The panel (a pilot setting, as `CASACK`) |
+| `TERRCALLSET` | Callout height above the threshold or terrain, ft; 0 = off; initial 500; persisted by its writer's row | The panel (a pilot setting) |
+
+**Frozen decisions** (ratified by Bill on AER-9583; (a) to (f) are
+the brief's section 3 under D1 to D13 as approved on AER-9545; the last two
+sentences of (a), the second sentence of (c) and all of (g) are from
+Architecture's review on AER-9591): (a) Every computed key has exactly
+one writer, the `terrain_alert` plugin. The two pilot settings have one writer
+class, the panel, as `CASACK` has. The plugin never writes `TERRINH`; its clear at
+every start is the key's initial value, and no persister may list it. (b) Height
+is `TALT`, never `ALT`. (c) An alert is never computed from a stale input; an
+unavailable function sets its `TERRSTAT` bit and its level key reads 0 with
+`TERRSTAT` saying why. A function that is silent by design (inhibited, on the
+ground, near the runway) also reads 0 with its `TERRSTAT` bit set, so a level of 0
+with no bit set always means "computed, and clear". (d) Level keys, not a
+bitfield, because CAS compares values and has no bit test. (e) The callout is an
+event with a sequence, like `CASSEQ`: the aural host plays each `TERRCALLSEQ` once.
+(f) No threshold, phrase text or colour belongs to this block; they are
+configuration and decisions. (g) The phrase ids of `TERRVOICE` and `TERRCALL` have
+one table, in fix-gateway `doc/terrain_alert_keys.md`, filled by the first row
+that writes them (TERR4); the engine and the pyEfis phrase player (TERR8) both
+cite it, and neither keeps its own. A key for a function no row builds is not
+minted: Mode 3 (`TERRDSNK`) waits for an envelope (D8), and adding it then is a
+new key, not a change.
+
 **Flight plan command channel (`FPLCMD`)** -- writers ratified 2026-11-25
 (Bill; card `bc9865d2` on AER-6518; FPA6, fix-gateway #250). **No FIX key is
 minted**: `FPLCMD` and `FPLCMDACK` are FP1's (`doc/flightplan_keys.md`, "Command
