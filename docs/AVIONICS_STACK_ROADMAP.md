@@ -673,7 +673,7 @@ airports only, nearest first. The engine does not filter on runway length; the
 display dims short runways (NRSTRWY1's rule: dim, never hide). (f) No alert,
 threshold, colour or default value belongs to this block.
 
-**Terrain alerting** -- *proposed* 2026-12-22, ratification pending (TAWS1,
+**Terrain alerting** -- ratified 2026-12-31, card 56b5d8c2 (AER-9583) (TAWS1,
 AER-8686, pyEfis `docs/terrain_alerting.md` section 3; TAWS2, fix-gateway#876,
 `doc/terrain_alert_spike.md`; D1 to D13 approved by Bill as TAWS2 recommended,
 card `confirmation:882:taws2-decisions:1` on AER-9545, 2026-12-31; TERR2,
@@ -701,7 +701,7 @@ new: no existing key changes meaning, so no release order applies.
 | `TERRINH` | Pilot inhibit of FLTA and PDA, `bool`, initial `false`, `tol` 0. Clear at every gateway start because the database starts it `false` and nothing persists it | The panel (a pilot setting, as `CASACK`) |
 | `TERRCALLSET` | Callout height above the threshold or terrain, ft; 0 = off; initial 500; persisted by its writer's row | The panel (a pilot setting) |
 
-**Proposed frozen decisions** (to be ratified by Bill on AER-9583; (a) to (f) are
+**Frozen decisions** (ratified by Bill on AER-9583; (a) to (f) are
 the brief's section 3 under D1 to D13 as approved on AER-9545; the last two
 sentences of (a), the second sentence of (c) and all of (g) are from
 Architecture's review on AER-9591): (a) Every computed key has exactly
