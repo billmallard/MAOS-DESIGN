@@ -1557,6 +1557,40 @@ may later set it for hold and PI turns. How the annunciation looks is Bill's
 direction" in `makerplane/briefs/flight_plan_plan.md` section 3.3.1
 (maos-workspace).
 
+**Amendment: coded heading legs (MISSHDG1)** -- PROPOSED 2027-01-01, not yet
+ratified. Shape from the item as Bill promoted it (fix-gateway#899, 2026-12-31:
+"prefer a value on the existing `FPLPHASE` and `FPLCRS` over a new key, and let
+Architecture confirm"), confirmed by Architecture on AER-9639. Widening
+`FPLTURN` past decision (d) changes a ratified key's meaning and is Bill's to
+ratify, routed through Elon (AER-9639). No key is minted. On a `VI` or `VA` in a
+missed approach segment followed by a `CF` (every other `VA`/`VM`/`FM`/`VI` stays
+`VECTORS`), the engine flies the coded heading and joins the `CF`:
+
+| Key | Meaning on a coded heading leg | Writer |
+|---|---|---|
+| `FPLPHASE` | new value `HEADING`, beside `VECTORS`, `HOLD` and `PTURN`; `FPLSTATE` stays 1 (LEG) | flight-plan engine, one writer |
+| `FPLCRS` | the coded heading, magnetic, unflagged, not a desired track; `FPLXTK`, `FPLCDI`, `FPLTF`, `WPDIS`, `WPETE`, `WPLAT`/`WPLON`, `FPLFRLAT`/`FPLFRLON` and the remaining and destination distances are failed | flight-plan engine, one writer |
+| `FPLTURN` | `"L"`/`"R"` while the leg's coded turn is still owed, `""` once the track is within 150 deg of the heading the coded way, for the rest of the leg | flight-plan engine, one writer; new reader the guidance computer |
+
+**Frozen decisions (proposed):** (e) `FPLTURN` means the coded turn being
+flown on the active leg: the DF's turn, and a coded heading leg's. Decision (d)
+is widened to it. (f) `HEADING` qualifies `FPLCRS` as `FPLSTATE` 4 (OBS)
+already does for the pilot's course; a reader that flies `FPLCRS` as a track
+needs a valid cross-track or needle and so refuses it (fix-gateway
+`src/fixgw/plugins/guidance/computer.py:600-612`,
+`src/fixgw/plugins/xplane/steer.py:161-167` at `64019be9`). (g) The guidance
+computer reads `FPLPHASE` and `FPLTURN` and no slot block; an old, failed or
+absent `FPLTURN` under `HEADING` withholds NAV, never a turn the short way, and
+an engine whose database has no `FPLTURN` flies the leg as `VECTORS`.
+(h) No cycle of a reader sees the handoff half made: `FPLTURN` is written
+before `FPLPHASE` rises to `HEADING`, and `FPLPHASE` leaves `HEADING` only after
+the `CF`'s course and cross-track are written (the `FPLSUSPMAP` order, GOMISS3).
+(i) Release order: fix-gateway readers ship with the writer. A pyEfis without
+MISSHDG2 shows `HEADING`, `TURN L`/`R` and the heading on the course pointer
+correctly, and a red `XXX` for the waypoint distance and time, which it blanks
+only for `VECTORS`. pyEfis MISSHDG2 reaches each tier before or with fix-gateway
+MISSHDG1, or Bill accepts the `XXX` for the gap.
+
 **Vertical guidance outputs (`FPLAPRLVL`, `FPLVMODE`, `FPLVDEV`, `FPLVDEVFS`,
 `FPLVDEVV`, `FPLVFLGC`, `FPLGSI`, `FPLGSV`)** -- ratified 2026-12-23 (Bill;
 card `ca0ca127` on AER-8753, VNAV2a; fix-gateway `doc/vertical_guidance_keys.md`,
