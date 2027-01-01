@@ -103,7 +103,7 @@ Sequencing favors completing primary sensing before situational-awareness featur
 - Environmental control (cabin thermal + pressurization), electric propulsion, ICE/generator, and HV battery management onto the same bus — full treatment in §6.
 
 **Phase 6 — Connected aircraft / ground systems** *(ground-side; gated by the flight stack being self-contained first)*
-- No dedicated hub: each display box runs its own gateway and is one lane (CERT13), and the ground-side jobs below run on the lanes (Bill, 2026-12-27, AER-9091). **Maintenance Ethernet port**; **unified flight-data logging** over the FIX key DB; **shore-link telemetry** (push) on the makerplane-data backend; fleet analytics / trend & exceedance alerts / audit; signed ground-only OTA. Full treatment + safety guardrails in §7.
+- No dedicated hub: each display box runs its own gateway and is one lane (CERT13), and the ground-side jobs below run on the lanes (Bill, 2026-12-27, AER-9091). **Maintenance port**, ground-only: with one lane, Ethernet on port B; with two lanes, port B carries the lane-to-lane link, so wifi; **unified flight-data logging** over the FIX key DB; **shore-link telemetry** (push) on the makerplane-data backend; fleet analytics / trend & exceedance alerts / audit; signed ground-only OTA. Full treatment + safety guardrails in §7.
 
 **Cross-cutting — Hardware-in-the-loop / digital twin (iron bird)**
 - Not a phase but a **verification capability used throughout**: source-select X-Plane in place of real sensors so the real cockpit hardware "flies" the sim. Stand it up early (the `xplane` plugin exists) and use it to verify each phase on the bench before flight. Full treatment + safety interlocks in §8.
@@ -147,7 +147,7 @@ The FIX key database is the single normalized model of aircraft state. Three gro
 
 **Unified logging.** `fix-gateway` already ships `data_recorder`/`data_playback`. Every key — from CAN-FIX *or* IP sources — is recordable and replayable, giving one log of the entire aircraft (not per-device logs). Replay doubles as a ground-test and incident-reconstruction tool, and as the regression input for HIL (§8). Manage storage off the boot SD (USB SSD or RAM ring buffer; rotate; prune after upload).
 
-**Maintenance port.** A panel Ethernet jack places a laptop on the aircraft LAN to read the live key DB / status dashboards. Read-only by default; writes auth-gated (below).
+**Maintenance port.** Ground-only, in one of two forms. With one lane, port B is a panel Ethernet jack that places a laptop on the aircraft LAN; with two lanes, port B carries the lane-to-lane link, so the laptop joins by wifi on the ground. Either way it reads the live key DB / status dashboards. Read-only by default; writes auth-gated (below).
 
 **Shore link / fleet backend.** Extends the existing makerplane-data platform (Cloudflare Workers/D1/R2; signed packs; on-device updater with snapshot rollback and graceful offline give-up). Today the aircraft **pulls** signed config/navdata. Add the **push** direction — upload logs/health when a ground link appears — and a cloud analytics layer for trends, exceedance alerts, audit, and fleet view. Same infrastructure, inverted data flow ("shore power + shore internet"). Concept = open-source aircraft health monitoring (airline ACARS/AHM) scaled to E-AB.
 
