@@ -1577,7 +1577,7 @@ flown on the active leg: the DF's turn, and a coded heading leg's. Decision (d)
 is widened to it. (f) `HEADING` qualifies `FPLCRS` as `FPLSTATE` 4 (OBS)
 already does for the pilot's course; a reader that flies `FPLCRS` as a track
 needs a valid cross-track or needle and so refuses it (fix-gateway
-`src/fixgw/plugins/guidance/computer.py:601-609`,
+`src/fixgw/plugins/guidance/computer.py:600-612`,
 `src/fixgw/plugins/xplane/steer.py:161-167` at `64019be9`). (g) The guidance
 computer reads `FPLPHASE` and `FPLTURN` and no slot block; an old, failed or
 absent `FPLTURN` under `HEADING` withholds NAV, never a turn the short way, and
