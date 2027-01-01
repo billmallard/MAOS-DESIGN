@@ -1557,6 +1557,54 @@ may later set it for hold and PI turns. How the annunciation looks is Bill's
 direction" in `makerplane/briefs/flight_plan_plan.md` section 3.3.1
 (maos-workspace).
 
+**Charted variation of a coded course (`FPLfCRSVAR`)** -- ruled 2026-12-31 (Bill,
+in session: "Yes please", filing BACKLOG CRSVAR2 as ready, fix-gateway#898, whose
+row leaves the key's name and blank value to Architecture); name and blank
+confirmed by Architecture on AER-9667, 2027-01-01. Built in fix-gateway CRSVAR2
+(AER-9665); the editor half is pyEfis CRSVAR3; the pack value is makerplane-data
+CRSVAR1 (#532, #534, `docs/course_variation.md`). The engine made every coded
+magnetic course true with the live `MAGVAR`, but the course was charted in
+another variation: 2.1 deg off at KHKY, over 2 deg on 609 of 2,272 CIFP 2613
+finals. A route slot now carries the variation its course was charted in.
+
+| Key | Meaning | Writer / derivation |
+|---|---|---|
+| `FPLfCRSVAR` (`FPL1..100CRSVAR`) | `str`, `initial` `""`, `tol` 0. The magnetic variation `FPLfCRS` was charted in: degrees, positive west, the sign of `MAGVAR`, as a decimal (`"6.0"`, `"-15.0"`, `"0.0"`). `""` = none | The route block's writers, as `FPLfTURN`: the pyEfis editor, `demo` (`sim/fplroute`, which writes `""`), and the engine republishing a restored plan. The engine applies it and never derives it |
+
+**Frozen decisions:** (a) `FPLfCRS` keeps its meaning: the charted magnetic
+number the pilot reads. The variation is a second field beside it, not a true
+course in its place, so one course has one shape (Architecture, AER-9667). (b)
+Wherever the engine makes a coded course true (CF/CA/FA legs, holds, a
+procedure turn and its inbound course, hold entry, the CF anchor of a turn
+anticipation) it uses the slot's variation. A PI takes the variation of the CF
+slot its inbound course comes from (fix-gateway#898 scope). (c) The courses the
+engine puts out, `FPLCRS` and the keys that follow it, stay true plus the live
+`MAGVAR`, because the guidance computer takes `MAGVAR` off again to fly them.
+The HSI may read a degree or two off the charted number; the docs say why
+(#898 scope). No output key changes units, scale or enumeration. (d) A string,
+not a float: `0.0` is a coded value on the agonic line (116 airports), and the
+bus has no null. `""` is none, as `FPLfALT` and `FPLfTURN` (Architecture,
+AER-9667). With none, the engine uses the live `MAGVAR`, exactly as before the
+key: a pilot-typed course, a pilot-built hold, an older editor or an older pack
+(#898 scope). (e) Anything other than `""` that is not a finite number in
+-180..180 rejects the whole route with `BADVAR` on `FPLMSG` (guardrail 1,
+`makerplane/briefs/procedures_and_airways_plan.md` section 9: never a partial
+load, never a guess). A good value on a leg with no coded course is ignored.
+(f) Per slot, not per procedure: a VOR final needs the VOR's own declination
+(with the airport's value, 100 of 171 are over 2 deg off; makerplane-data#534).
+(g) It is saved with the plan and republished on restore (#898 scope: "the
+saved plan and a restart mid-leg keep the value").
+
+**Version skew** (Architecture, AER-9667): fix-gateway releases first. A
+gateway with the key and an older pyEfis reads `""` on every slot, which is
+today's behaviour. A newer pyEfis probes for the key and, on an older gateway,
+neither writes nor reads it (as `FPLSkPID`). Every writer of the route block
+writes `FPLfCRSVAR` on every slot it writes, `""` included, so a value never
+outlives its plan. The one gap is a pyEfis rolled back behind a CRSVAR gateway:
+its commits leave a restored plan's values on reused slots, at most the
+charted-to-live difference on coded-course legs, until the gateway restarts
+with no saved plan or a current editor commits.
+
 **Vertical guidance outputs (`FPLAPRLVL`, `FPLVMODE`, `FPLVDEV`, `FPLVDEVFS`,
 `FPLVDEVV`, `FPLVFLGC`, `FPLGSI`, `FPLGSV`)** -- ratified 2026-12-23 (Bill;
 card `ca0ca127` on AER-8753, VNAV2a; fix-gateway `doc/vertical_guidance_keys.md`,
